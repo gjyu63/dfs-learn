@@ -27,7 +27,8 @@ export class Tickets {
     return { config: item.config };
   }
 }
-// A private Unix socket avoids exposing the launch capability on the HTTP API.
+// Keep launch and stop off HTTP. Windows pipe names are discoverable, so
+// require a separate token kept in the user's private data directory.
 export function listenForLauncher(
   home: string,
   origin: string,
@@ -36,8 +37,11 @@ export function listenForLauncher(
   ready: () => void,
   stop: () => void,
 ) {
-  const dir = mkdtempSync('/tmp/dfs-learn-');
-  const socket = join(dir, 'control');
+  const dir = process.platform === 'win32' ? undefined : mkdtempSync('/tmp/dfs-learn-');
+  const socket = dir
+    ? join(dir, 'control')
+    : '\\\\.\\pipe\\dfs-learn-' + randomBytes(16).toString('hex');
+  const token = dir ? undefined : randomBytes(32).toString('hex');
   const file = join(home, 'launcher.json');
   const srv = createServer((client) => {
     client.setTimeout(3000, () => client.destroy());
@@ -54,6 +58,10 @@ export function listenForLauncher(
       client.pause();
       try {
         const body = JSON.parse(buffer);
+        if (token) {
+          if (body.token !== token) return client.destroy();
+          delete body.token;
+        }
         if (body.stop === true) {
           client.end(JSON.stringify({ stopped: true }), stop);
           return;
@@ -78,13 +86,13 @@ export function listenForLauncher(
   });
   srv.listen(socket, () => {
     const tmp = file + '.' + process.pid;
-    writeFileSync(tmp, JSON.stringify({ socket }), { mode: 0o600, flag: 'wx' });
+    writeFileSync(tmp, JSON.stringify({ socket, token }), { mode: 0o600, flag: 'wx' });
     renameSync(tmp, file);
     ready();
   });
   return () => {
     srv.close();
     rmSync(file, { force: true });
-    rmSync(dir, { force: true, recursive: true });
+    if (dir) rmSync(dir, { force: true, recursive: true });
   };
 }

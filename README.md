@@ -26,7 +26,19 @@ Maybe you now understand how a stack frame keeps track of where to return. Do yo
 
 ## Try it
 
-You'll need Git, Node.js 24.15 or newer, and npm 11 on macOS or Linux.
+After a one-time setup, double-click the launcher in the project folder. It starts DFS Learn and opens your default browser. Open it again whenever you want to come back.
+
+| On      | How to start                       |
+| ------- | ---------------------------------- |
+| macOS   | **DFS Learn.command** in Finder    |
+| Windows | **DFS Learn.cmd** in File Explorer |
+| Linux   | Run `npm run dfs-learn -- open`    |
+
+You can keep a Finder alias or Windows shortcut on your desktop. Leave the original file in the project folder. A terminal window may appear during startup. Once the browser opens you can close it.
+
+### One-time setup
+
+Install Git, Node.js 24.15 or newer, and npm 11. Run these commands in Terminal on Mac or Command Prompt on Windows.
 
 ```sh
 git clone https://github.com/gjyu63/dfs-learn.git
@@ -35,19 +47,9 @@ npm ci
 npm run build
 ```
 
-**Try the interface without an account.** The demo opens in your browser and returns the same sample answer for every question. It makes no model calls.
+For real answers, DFS Learn uses Codex CLI `0.157.x`. If you already have that version and you're signed in, you're ready to double-click. Otherwise, follow the [Mac or Windows setup steps](docs/reference.md#install-codex-alongside-another-version) to install a private copy and sign in.
 
-```sh
-DFS_LEARN_HOME="$HOME/.dfs-learn-demo" npm run dfs-learn -- open --provider mock
-```
-
-**Ask your own questions.** This build requires Codex CLI `0.157.x`. If you already use Codex, check `codex --version` first. If you need that version, [install it separately](docs/reference.md#install-codex-alongside-another-version).
-
-```sh
-codex login                          # Skip if already signed in
-npm run dfs-learn -- doctor          # Check setup without using model quota
-npm run dfs-learn -- open
-```
+**Just curious?** [Try the demo without an account](docs/reference.md#try-the-demo). It returns a fixed sample answer and makes no model calls.
 
 ### Your first session
 
@@ -74,9 +76,9 @@ To switch projects in an existing session, open **Session settings**, choose a f
 
 ## Come back later
 
-Run `npm run dfs-learn -- open` again and choose a saved session from the menu. Questions, answers, and progress are stored in `~/.dfs-learn`. The sample command above keeps its sessions separate in `~/.dfs-learn-demo`.
+Double-click the launcher again and choose a saved session from the menu. Questions, answers, and progress are stored in `.dfs-learn` in your home folder.
 
-To stop the background server, run `npm run dfs-learn -- stop`. For the sample, use `DFS_LEARN_HOME="$HOME/.dfs-learn-demo" npm run dfs-learn -- stop`.
+To stop the background server, run `npm run dfs-learn -- stop`.
 
 ## Further reading
 

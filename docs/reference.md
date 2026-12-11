@@ -4,23 +4,51 @@ For a first session, start with the [README](../README.md). Run the commands her
 
 ## Install Codex alongside another version
 
-This build checks for Codex CLI `0.157.x`. You can install the tested version in a separate directory and put it first on the current shell's search path. This leaves your global installation in place.
+The double-click launchers look for a private copy of Codex CLI `0.157.x` before checking your PATH. These commands leave your global installation in place. Skip them if you already have a compatible version on PATH and are signed in.
+
+**macOS (Terminal)**
 
 ```sh
 npm install --prefix "$HOME/.local/share/dfs-learn-cli" @openai/codex@0.157.0
-export PATH="$HOME/.local/share/dfs-learn-cli/node_modules/.bin:$PATH"
-codex --version
-codex login
-npm run dfs-learn -- doctor
+"$HOME/.local/share/dfs-learn-cli/node_modules/.bin/codex" login
 ```
 
-Repeat the `export` in a new shell, or set `DFS_CODEX_BIN` to the absolute path of the installed executable. The doctor checks the build, executable, version, required flags, and login status. Model access and available quota are only established by a real request.
+**Windows (Command Prompt)**
+
+```bat
+npm install --prefix "%USERPROFILE%\.local\share\dfs-learn-cli" @openai/codex@0.157.0
+"%USERPROFILE%\.local\share\dfs-learn-cli\node_modules\.bin\codex.cmd" login
+```
+
+Finish signing in, then double-click **DFS Learn.command** in Finder or **DFS Learn.cmd** in File Explorer. If you use the command-line launcher directly on macOS or Linux, first run `export PATH="$HOME/.local/share/dfs-learn-cli/node_modules/.bin:$PATH"`. In Windows Command Prompt, use `set "PATH=%USERPROFILE%\.local\share\dfs-learn-cli\node_modules\.bin;%PATH%"`. For a custom installation, `DFS_CODEX_BIN` takes precedence and must point to an absolute executable path (use `codex.exe` on Windows).
+
+Run `npm run dfs-learn -- doctor` to check the build, executable, version, flags, and login status without using model quota.
+
+## Try the demo
+
+The demo opens a separate library in `.dfs-learn-demo` in your home folder. It uses a fixed answer for every question. Run the first command to start it and the second when you're finished.
+
+**macOS or Linux**
+
+```sh
+DFS_LEARN_HOME="$HOME/.dfs-learn-demo" npm run dfs-learn -- open --provider mock
+DFS_LEARN_HOME="$HOME/.dfs-learn-demo" npm run dfs-learn -- stop
+```
+
+**Windows (Command Prompt)**
+
+```bat
+set "DFS_LEARN_HOME=%USERPROFILE%\.dfs-learn-demo"
+npm run dfs-learn -- open --provider mock
+npm run dfs-learn -- stop
+set "DFS_LEARN_HOME="
+```
 
 ## Launcher
 
-`npm run dfs-learn -- open` starts a background server or reuses the instance for the same data directory. The launcher sends the initial question and folder over a private Unix socket. Command-line arguments may be visible to your local system and shell history. Enter sensitive questions directly in the browser.
+`npm run dfs-learn -- open` starts a background server or reuses the instance for the same data directory. The launcher sends the initial question and folder over a private Unix socket on Mac and Linux or a named pipe authenticated with a random token on Windows. Keep the data folder private to your user account. Command-line arguments may be visible to your local system and shell history. Enter sensitive questions directly in the browser.
 
-To run `dfs-learn` from any directory, link the executable from this checkout and keep the checkout in place. Add the `export` line to your shell profile if needed.
+On macOS and Linux, to run `dfs-learn` from any directory, link the executable from this checkout and keep the checkout in place. Add the `export` line to your shell profile if needed.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
@@ -60,11 +88,13 @@ Use **Preferences** before starting a session to choose a model or answer langua
 | -------------------- | --------------- | ---------------------------------------------------------------------------- |
 | `DFS_LEARN_HOME`     | `~/.dfs-learn`  | Private SQLite data and server state                                         |
 | `DFS_PROVIDER`       | `codex`         | Use `mock` for fixed sample answers                                          |
+| `DFS_NO_BROWSER`     | unset           | Set to `1` to print the private link without opening a browser               |
 | `DFS_CODEX_BIN`      | `codex` on PATH | Absolute path to a trusted local executable                                  |
 | `DFS_TIMEOUT_MS`     | `180000`        | Maximum generation time in milliseconds                                      |
 | `DFS_PROMPT_LIMIT`   | `48000`         | Character budget for the assembled prompt. Older excerpts are clipped first. |
 
-- **Browser didn't open?** Use the printed link. Run `open` again for a fresh one.
+- **Browser didn't open?** Use the printed link. Double-click the launcher again for a fresh one.
+- **Installed Codex after opening DFS Learn?** If **Start learning** stays disabled after setup, run `npm run dfs-learn -- stop` from the project folder and double-click the launcher again. This lets the server pick up your new installation.
 - **Wrong provider or settings?** A running server keeps its startup environment. Stop it with the same `DFS_LEARN_HOME` and start again, or choose a separate directory. A session keeps the provider it was created with.
 - **Generation failed or was interrupted?** The previous successful answer stays available. Check the error and use **Retry** when ready. DFS Learn never automatically resubmits an interrupted question.
 - **Need a backup?** Stop the server and copy the entire data directory to secure storage. Only one server can use a directory at a time. Large trees and long revision histories increase the cost of loading and saving a session.
@@ -90,6 +120,8 @@ npm test
 npm run test:e2e:mock
 npm run test:e2e:cli
 ```
+
+Run `npm run test:e2e:desktop` to exercise the double-click launcher with a temporary data folder. The desktop workflow runs on macOS and Windows. The other suites use Unix fixtures.
 
 Browser tests default to installed Google Chrome. To use bundled Chromium, run `npx playwright install chromium` and set `DFS_BROWSER=chromium`.
 

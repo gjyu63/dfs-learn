@@ -16,7 +16,7 @@ export function recover(home: string, store: Store) {
     for (const r of s.runs) {
       if (r.process && !r.process.finishedAt) {
         try {
-          process.kill(-r.process.pid, 0);
+          process.kill(process.platform === 'win32' ? r.process.pid : -r.process.pid, 0);
           throw Error(
             'Previous Codex worker is still running. Wait for it to exit before restarting.',
           );

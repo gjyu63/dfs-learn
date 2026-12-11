@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  existsSync,
   mkdtempSync,
   writeFileSync,
   mkdirSync,
@@ -11,7 +12,7 @@ import {
   accessSync,
   constants,
 } from 'node:fs';
-import { join, delimiter, resolve, isAbsolute } from 'node:path';
+import { basename, dirname, join, delimiter, resolve, isAbsolute } from 'node:path';
 import { tmpdir } from 'node:os';
 import { answer } from '../contracts/index.ts';
 import type { AgentProvider, GenerateRequest, AgentEvent } from './index.ts';
@@ -40,21 +41,68 @@ const flags = [
   '-c',
   'mcp_servers={}',
 ];
+const windows = process.platform === 'win32';
 const env = () =>
   Object.fromEntries([
     ['PATH', (process.env.PATH || '').split(delimiter).filter(isAbsolute).join(delimiter)],
-    ...['HOME', 'TMPDIR', 'LANG', 'USER', 'CODEX_HOME', 'SSL_CERT_FILE'].flatMap((key) =>
-      process.env[key] ? [[key, process.env[key]!]] : [],
-    ),
+    ...[
+      'HOME',
+      'TMPDIR',
+      'LANG',
+      'USER',
+      'CODEX_HOME',
+      'SSL_CERT_FILE',
+      ...(windows
+        ? [
+            'SystemRoot',
+            'USERPROFILE',
+            'APPDATA',
+            'LOCALAPPDATA',
+            'TEMP',
+            'TMP',
+            'USERNAME',
+            'COMSPEC',
+            'PATHEXT',
+            'ProgramFiles',
+            'ProgramData',
+          ]
+        : []),
+    ].flatMap((key) => (process.env[key] ? [[key, process.env[key]!]] : [])),
   ]);
+// npm on Windows puts a .cmd shim on PATH. Resolve its native binary
+// instead of interpreting a shell script or passing model arguments to cmd.
+function windowsExecutables(dir: string) {
+  const paths = [join(dir, 'codex.exe')];
+  const arch = process.arch;
+  if (arch !== 'arm64' && arch !== 'x64') return paths;
+  if (!existsSync(join(dir, 'codex.cmd'))) return paths;
+  const modules = basename(dir) === '.bin' ? dirname(dir) : join(dir, 'node_modules');
+  const platform = arch === 'arm64' ? 'aarch64' : 'x86_64';
+  for (const base of [join(modules, '@openai', 'codex', 'node_modules'), modules]) {
+    paths.push(
+      join(
+        base,
+        '@openai',
+        'codex-win32-' + arch,
+        'vendor',
+        platform + '-pc-windows-msvc',
+        'bin',
+        'codex.exe',
+      ),
+    );
+  }
+  return paths;
+}
 export function executable() {
   for (const dir of (process.env.PATH || '').split(delimiter)) {
     if (!isAbsolute(dir)) continue;
-    try {
-      const path = realpathSync(join(dir, 'codex'));
-      accessSync(path, constants.X_OK);
-      return path;
-    } catch {}
+    for (const candidate of windows ? windowsExecutables(dir) : [join(dir, 'codex')]) {
+      try {
+        const path = realpathSync(candidate);
+        accessSync(path, constants.X_OK);
+        if (statSync(path).isFile()) return path;
+      } catch {}
+    }
   }
   throw Error('Install Codex CLI and add codex to PATH.');
 }
@@ -72,6 +120,7 @@ export function diagnose(candidate = executable()) {
       env: env(),
       encoding: 'utf8',
       timeout: 5000,
+      windowsHide: true,
       maxBuffer: 256000,
       cwd: tmpdir(),
     });
@@ -154,7 +203,8 @@ export class Codex implements AgentProvider {
         cwd: request.workspacePath || empty,
         env: env(),
         shell: false,
-        detached: true,
+        detached: !windows,
+        windowsHide: true,
         stdio: 'pipe',
       });
       let diagnostic = '',
@@ -180,10 +230,20 @@ export class Codex implements AgentProvider {
         return;
       }
       const kill = (sig: NodeJS.Signals) => {
-        if (proc.pid)
+        if (!proc.pid) return;
+        if (windows) {
+          if (proc.exitCode !== null || proc.signalCode !== null) return;
+          const result = spawnSync(
+            join(process.env.SystemRoot!, 'System32', 'taskkill.exe'),
+            ['/PID', String(proc.pid), '/T', '/F'],
+            { windowsHide: true, timeout: 3000, stdio: 'ignore' },
+          );
+          if (result.status !== 0) proc.kill();
+        } else {
           try {
             process.kill(-proc.pid, sig);
           } catch {}
+        }
       };
       let timer: NodeJS.Timeout | undefined;
       const stop = () => {

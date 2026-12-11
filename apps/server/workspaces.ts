@@ -21,7 +21,11 @@ function inside(base: string, path: string) {
   return base === path || path.startsWith(base.endsWith(sep) ? base : base + sep);
 }
 function visibleFolder(name: string) {
-  return !name.startsWith('.') && !/[\/\x00-\x1f]/.test(name);
+  return (
+    !name.startsWith('.') &&
+    !/[\/\x00-\x1f]/.test(name) &&
+    (process.platform !== 'win32' || !/[\\:]/.test(name))
+  );
 }
 export class Workspaces {
   constructor(

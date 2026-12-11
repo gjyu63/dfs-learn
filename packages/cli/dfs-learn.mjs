@@ -9,22 +9,29 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 const self = fileURLToPath(import.meta.url),
   root = resolve(import.meta.dirname, '../..');
+const windows = process.platform === 'win32';
 const home = resolve(process.env.DFS_LEARN_HOME || join(homedir(), '.dfs-learn'));
 async function request(body) {
   const file = join(home, 'launcher.json');
   if (!existsSync(file)) return;
-  const { socket } = JSON.parse(readFileSync(file, 'utf8'));
-  if (!/^\/tmp\/dfs-learn-[\w-]{6}\/control$/.test(socket))
-    throw Error('Invalid launcher descriptor');
-  const dir = resolve(socket, '..');
-  if (!existsSync(dir)) return;
-  const stat = statSync(dir);
-  if (
-    stat.uid !== process.getuid() ||
-    stat.mode & 0o077 ||
-    realpathSync(dir) !== join(realpathSync('/tmp'), dir.split('/').at(-1))
-  )
-    throw Error('Insecure launcher socket');
+  const { socket, token } = JSON.parse(readFileSync(file, 'utf8'));
+  if (windows) {
+    if (!/^\\\\\.\\pipe\\dfs-learn-[a-f0-9]{32}$/.test(socket) || !/^[a-f0-9]{64}$/.test(token))
+      throw Error('Invalid launcher descriptor');
+    body = { ...body, token };
+  } else {
+    if (!/^\/tmp\/dfs-learn-[\w-]{6}\/control$/.test(socket))
+      throw Error('Invalid launcher descriptor');
+    const dir = resolve(socket, '..');
+    if (!existsSync(dir)) return;
+    const stat = statSync(dir);
+    if (
+      stat.uid !== process.getuid() ||
+      stat.mode & 0o077 ||
+      realpathSync(dir) !== join(realpathSync('/tmp'), dir.split('/').at(-1))
+    )
+      throw Error('Insecure launcher socket');
+  }
   return new Promise((accept, reject) => {
     const client = createConnection(socket);
     let data = '';
@@ -108,7 +115,13 @@ async function main() {
     const child = spawn(
       process.execPath,
       [self, 'serve', '--no-browser', '--port', String(port), '--provider', provider],
-      { cwd: root, stdio: 'ignore', detached: true, env: { ...process.env, DFS_LEARN_HOME: home } },
+      {
+        cwd: root,
+        stdio: 'ignore',
+        detached: true,
+        windowsHide: true,
+        env: { ...process.env, DFS_LEARN_HOME: home },
+      },
     );
     child.unref();
     for (let i = 0; i < 250 && !result; i++) {
@@ -120,19 +133,32 @@ async function main() {
   if (!result)
     throw Error('Could not start DFS Learn. Run dfs-learn serve --no-browser to see diagnostics.');
   const url = new URL(result.url);
-  if (url.hostname !== '127.0.0.1' || url.protocol !== 'http:') throw Error('Invalid launch URL.');
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/#[a-f0-9]{64}$/.test(url.href))
+    throw Error('Invalid launch URL.');
   const res = await fetch(url.origin + '/health', {
     redirect: 'error',
     signal: AbortSignal.timeout(3000),
   });
   if (!res.ok || !(await res.json()).ready) throw Error('Server is not ready.');
   console.log(url.href);
-  if (!values['no-browser']) {
-    const opened = spawnSync(process.platform === 'darwin' ? 'open' : 'xdg-open', [url.href], {
-      stdio: 'ignore',
-      timeout: 5000,
-    });
-    if (opened.status !== 0) console.error('Open the link above in your local browser.');
+  if (!values['no-browser'] && process.env.DFS_NO_BROWSER !== '1') {
+    const options = { stdio: 'ignore', timeout: 5000, windowsHide: true };
+    const opened = windows
+      ? spawnSync(
+          join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            'Start-Process -FilePath $env:DFS_LEARN_URL -ErrorAction Stop',
+          ],
+          { ...options, env: { ...process.env, DFS_LEARN_URL: url.href } },
+        )
+      : spawnSync(process.platform === 'darwin' ? 'open' : 'xdg-open', [url.href], options);
+    if (opened.status !== 0) {
+      console.error('Open the link above in your local browser.');
+      process.exitCode = 1;
+    }
   }
 }
 main().catch((error) => {

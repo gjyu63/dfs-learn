@@ -1,0 +1,45 @@
+name: Desktop launchers
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.15.0'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install chromium
+      - run: npm run test:e2e:desktop
+        env:
+          DFS_BROWSER: chromium
+      - name: Check discovery of the Windows npm binary without signing in
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'DFS CLI'
+          npm install --prefix "$prefix" --no-save @openai/codex@0.157.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$prefix\node_modules\.bin;$env:PATH"
+          @'
+          import { executable } from './packages/agent-providers/codex.ts';
+          import { execFileSync } from 'node:child_process';
+          import assert from 'node:assert/strict';
+          assert.equal(execFileSync(executable(), ['--version'], { encoding: 'utf8' }).trim(), 'codex-cli 0.157.0');
+          '@ | node --import tsx --input-type=module
