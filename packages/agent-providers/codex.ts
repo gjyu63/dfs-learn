@@ -41,11 +41,12 @@ const flags = [
   'mcp_servers={}',
 ];
 const env = () =>
-  Object.fromEntries(
-    ['HOME', 'PATH', 'TMPDIR', 'LANG', 'USER', 'CODEX_HOME', 'SSL_CERT_FILE'].flatMap((key) =>
+  Object.fromEntries([
+    ['PATH', (process.env.PATH || '').split(delimiter).filter(isAbsolute).join(delimiter)],
+    ...['HOME', 'TMPDIR', 'LANG', 'USER', 'CODEX_HOME', 'SSL_CERT_FILE'].flatMap((key) =>
       process.env[key] ? [[key, process.env[key]!]] : [],
     ),
-  );
+  ]);
 export function executable() {
   for (const dir of (process.env.PATH || '').split(delimiter)) {
     if (!isAbsolute(dir)) continue;
@@ -57,7 +58,15 @@ export function executable() {
   }
   throw Error('Install Codex CLI and add codex to PATH.');
 }
-export function diagnose(file = executable()) {
+export function diagnose(candidate = executable()) {
+  if (!isAbsolute(candidate)) throw Error('DFS_CODEX_BIN must be an absolute executable path.');
+  let file: string;
+  try {
+    file = realpathSync(candidate);
+    accessSync(file, constants.X_OK);
+  } catch {
+    throw Error('Codex executable is missing or not executable. Check DFS_CODEX_BIN.');
+  }
   function check(args: string[], message: string) {
     const result = spawnSync(file, args, {
       env: env(),

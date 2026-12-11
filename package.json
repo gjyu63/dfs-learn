@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.14.0"
+    "node": ">=24.15.0"
   },
   "packageManager": "npm@11.12.1",
   "workspaces": [
@@ -17,7 +17,9 @@
     "test": "tsx --test tests/integration/*.test.ts",
     "test:e2e:mock": "playwright test mock.spec.ts",
     "test:e2e:cli": "playwright test cli.spec.ts",
-    "test:e2e:live": "playwright test live.spec.ts"
+    "test:e2e:live": "playwright test live.spec.ts",
+    "dfs-learn": "node packages/cli/dfs-learn.mjs",
+    "test:acceptance": "npm run build && npm test && npm run test:e2e:mock && npm run test:e2e:cli && node tests/acceptance.mjs"
   },
   "dependencies": {
     "express": "5.3.0",
@@ -43,5 +45,8 @@
     "prettier": "3.10.2",
     "typescript": "7.0.2",
     "vite": "8.4.2"
+  },
+  "bin": {
+    "dfs-learn": "packages/cli/dfs-learn.mjs"
   }
 }

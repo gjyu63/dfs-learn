@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, rmSync } from 'node:fs';
+import { readdirSync, rmSync, symlinkSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { temp } from '../e2e/server.ts';
-import { Codex } from '../../packages/agent-providers/codex.ts';
+import { Codex, diagnose } from '../../packages/agent-providers/codex.ts';
 test('spawn, split UTF-8, redaction, exit and schema gates, cleanup', async () => {
   const home = temp(),
     provider = new Codex(home, resolve('tests/fixtures/codex.mjs'));
@@ -52,4 +52,17 @@ test('executable disappears between preflight and spawn', async () => {
   );
   assert.deepEqual(readdirSync(home), []);
   rmSync(home, { recursive: true });
+});
+
+test('CLI preflight rejects relative overrides and pins a canonical executable', () => {
+  assert.throws(() => diagnose('./codex'), /absolute/);
+  const home = temp();
+  try {
+    const shim = resolve(home, 'codex'),
+      fixture = resolve('tests/fixtures/codex.mjs');
+    symlinkSync(fixture, shim);
+    assert.equal(diagnose(shim).file, realpathSync(fixture));
+  } finally {
+    rmSync(home, { recursive: true });
+  }
 });

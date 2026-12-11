@@ -1,0 +1,5 @@
+{
+  "name": "@dfs-learn/cli",
+  "private": true,
+  "type": "module"
+}

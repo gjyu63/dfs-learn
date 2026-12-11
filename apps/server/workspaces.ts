@@ -9,6 +9,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
+import { homedir } from 'node:os';
 import { isAbsolute, resolve, sep, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
@@ -36,7 +37,7 @@ export class Workspaces {
     const home = realpathSync(this.home);
     if (inside(root, home) || inside(home, root))
       throw new Problem('Choose a workspace separate from DFS Learn data.');
-    for (let p = root; p !== dirname(p); p = dirname(p)) {
+    for (let p = root; p !== dirname(p) && p !== homedir(); p = dirname(p)) {
       if (
         existsSync(join(p, '.codex', 'config.toml')) ||
         existsSync(join(p, '.codex', 'hooks.json'))

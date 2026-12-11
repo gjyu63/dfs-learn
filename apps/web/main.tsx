@@ -39,17 +39,20 @@ type Provider = { id: string; available: boolean; detail?: string };
 function App({
   provider,
   initial,
+  pending,
   list,
 }: {
   provider: Provider;
   initial?: Session;
+  pending?: { workspace?: string; question?: string };
   list: Summary[];
 }) {
+  const [prefill, setPrefill] = useState(pending?.workspace || '');
   const [s, show] = useState(initial),
     [sessions, setSessions] = useState(list);
   const [busy, lock] = useState(false),
     [error, warn] = useState('');
-  const [question, ask] = useState(''),
+  const [question, ask] = useState(pending?.question || ''),
     [follow, draft] = useState('');
   const [attached, attach] = useState<Question['parentAnchor']>();
   const [chosen, choose] = useState<string>();
@@ -103,6 +106,7 @@ function App({
       }
       if (result.runId) choose(undefined);
       show(next);
+      setPrefill('');
       draft('');
       attach(null);
       ask('');
@@ -213,6 +217,7 @@ function App({
           disabled={busy}
           onClick={() => {
             show(undefined);
+            setPrefill('');
             configure(false);
             warn('');
             ask('');
@@ -319,6 +324,8 @@ function App({
                 <input
                   list="folders"
                   aria-label="Workspace path"
+                  key={prefill}
+                  defaultValue={prefill}
                   name="folder"
                   placeholder="Workspace path (optional)"
                 />
@@ -575,7 +582,8 @@ function App({
 async function start() {
   const ticket = location.hash.slice(1);
   history.replaceState(null, '', location.pathname);
-  if (ticket) await api('login', { ticket });
+  const config = ticket ? (await api('login', { ticket })).config : undefined;
+  const pending = config?.workspace || config?.question ? config : undefined;
   const [provider] = providers.parse(await api('providers'));
   const list: Summary[] = await api('sessions');
   const last = list.find((x) => x.id === localStorage.getItem('session')) || list[0];
@@ -584,8 +592,13 @@ async function start() {
     <App
       provider={provider}
       list={list}
-      initial={last && session.parse(await api('sessions/' + last.id))}
+      pending={pending}
+      initial={!pending && last ? session.parse(await api('sessions/' + last.id)) : undefined}
     />,
   );
 }
 start().catch((e) => root.render(<p role="alert">{e.message}</p>));
+// Opening a fresh launch link in the same tab only changes the fragment.
+window.addEventListener('hashchange', () => {
+  if (/^#[0-9a-f]{64}$/.test(location.hash)) location.reload();
+});

@@ -1,3 +1,4 @@
+import { Tickets, listenForLauncher } from './handoff.ts';
 import { Workspaces } from './workspaces.ts';
 import { recover } from './recovery.ts';
 import { Manager } from './manager.ts';
@@ -23,9 +24,10 @@ const provider =
 const available = await provider.checkAvailability();
 const app = express();
 const secret = () => randomBytes(32).toString('hex');
-const ticket = secret(),
+const tickets = new Tickets(),
   cookie = secret();
-let redeemed = false;
+let cookieName: string;
+let closeLauncher: (() => void) | undefined;
 let origin: string;
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -55,12 +57,15 @@ app.use(
   express.json({ limit: '64kb' }),
 );
 app.post('/api/v1/login', (req, res) => {
-  if (redeemed || req.body?.ticket !== ticket) return res.sendStatus(403);
-  redeemed = true;
-  res.cookie('dfs', cookie, { httpOnly: true, sameSite: 'strict', path: '/api/v1' }).json({});
+  const item = tickets.take(req.body?.ticket);
+  if (!item) return res.sendStatus(403);
+  res
+    .cookie(cookieName, cookie, { httpOnly: true, sameSite: 'strict', path: '/api/v1' })
+    .json(item);
 });
 app.use('/api/v1', (req, res, next) => {
-  if (!req.headers.cookie?.split('; ').includes('dfs=' + cookie)) return res.sendStatus(401);
+  if (!req.headers.cookie?.split('; ').includes(cookieName + '=' + cookie))
+    return res.sendStatus(401);
   next();
 });
 app.get('/api/v1/providers', async (_, res) => res.json([{ id: provider.id, ...available }]));
@@ -73,10 +78,22 @@ const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('Cannot bind server');
   origin = 'http://127.0.0.1:' + address.port;
-  console.log(origin + '/#' + ticket);
+  cookieName = 'dfs-' + address.port;
+  closeLauncher = listenForLauncher(
+    home,
+    origin,
+    mode,
+    tickets,
+    () => console.log(tickets.issue(origin)),
+    shutdown,
+  );
 });
 
+let closing = false;
 async function shutdown() {
+  if (closing) return;
+  closing = true;
+  closeLauncher?.();
   server.close();
   server.closeAllConnections();
   for (const controller of manager.controllers.values()) controller.abort();

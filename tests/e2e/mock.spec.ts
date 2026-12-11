@@ -242,3 +242,62 @@ test('M09 • approve a folder, inspect and recheck references', async ({ page }
     rmSync(home, { recursive: true });
   }
 });
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+test('M11 • private launcher handoff, confirmation, reuse, replay and resume', async ({
+  page,
+  browser,
+}) => {
+  const repo = fixture(),
+    home = temp();
+  const cli = (...args: string[]) =>
+    execFileSync(process.execPath, [resolve('packages/cli/dfs-learn.mjs'), ...args], {
+      cwd: repo.root,
+      env: { ...process.env, DFS_LEARN_HOME: home, DFS_PROVIDER: 'mock', PORT: '0' },
+      encoding: 'utf8',
+      timeout: 10000,
+    }).trim();
+  try {
+    const q = 'Read $(echo untouched) & explain "why"?';
+    const first = cli('open', '--question', q, '--workspace', '.', '--no-browser');
+    expect(first).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#\w{64}$/);
+    await page.goto(first);
+    await expect(page.getByLabel('Workspace path')).toHaveValue(repo.root);
+    await expect(page.getByLabel('Root question')).toHaveValue(q);
+    expect(page.url()).toEqual(new URL(first).origin + '/');
+    const list = () => page.evaluate(async () => fetch('/api/v1/sessions').then((r) => r.json()));
+    expect(await list()).toEqual([]);
+    const replay = await browser.newPage();
+    await replay.goto(first);
+    await expect(replay.getByRole('alert')).toContainText('fresh link');
+    await replay.close();
+    page.once('dialog', (d) => d.dismiss());
+    await page.getByText('Start learning').click();
+    await expect(page.getByText('Start learning')).toBeEnabled();
+    expect(await list()).toEqual([]);
+    page.once('dialog', (d) => d.accept());
+    await page.getByText('Start learning').click();
+    await expect(page.getByRole('status')).toHaveText('Completed');
+    const s = await snapshot(page);
+    expect(s.runs).toHaveLength(1);
+    const again = cli('open', '--no-browser');
+    expect(again).not.toBe(first);
+    expect(new URL(again).origin).toBe(new URL(first).origin);
+    await page.goto(again);
+    await expect(page).toHaveURL(new URL(again).origin + '/');
+    await expect(page.locator('.article > h1')).toHaveText(q);
+    expect((await snapshot(page)).runs).toHaveLength(1);
+    const pending = cli('open', '--no-browser', '--question', 'Another lesson');
+    await page.goto(pending);
+    await expect(page.getByLabel('Root question')).toHaveValue('Another lesson');
+    expect(await list()).toHaveLength(1);
+    expect(repo.state()).toEqual(repo.initial);
+  } finally {
+    try {
+      cli('stop');
+    } finally {
+      repo.cleanup();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+});
