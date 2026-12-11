@@ -1,27 +1,377 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { providers } from '../../packages/contracts/index.ts';
+import { providers, session, type Session, type Question } from '../../packages/contracts/index.ts';
+import { api } from './api.ts';
+import { Tree, Status } from './Tree.tsx';
+import {
+  ArrowRight,
+  ArrowUp,
+  ArrowUpLeft,
+  Box,
+  Check,
+  ChevronRight,
+  FolderOpen,
+  GitFork,
+  Plus,
+  Trash2,
+  Undo2,
+  Settings2,
+} from 'lucide-react';
+import Markdown from 'react-markdown';
+import gfm from 'remark-gfm';
+import math from 'remark-math';
+import katex from 'rehype-katex';
+import highlight from 'rehype-highlight';
+import 'katex/dist/katex.min.css';
+import 'highlight.js/styles/github-dark.css';
+import './style.css';
 const root = createRoot(document.getElementById('root')!);
-export async function api(path: string, body?: unknown, method = body ? 'POST' : 'GET') {
-  const res = await fetch('/api/v1/' + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok)
-    throw Error((await res.json().catch(() => null))?.error || 'Open a fresh link from DFS Learn.');
-  return res.json();
+type Summary = { id: string; title: string };
+type Provider = { id: string; available: boolean; detail?: string };
+function App({
+  provider,
+  initial,
+  list,
+}: {
+  provider: Provider;
+  initial?: Session;
+  list: Summary[];
+}) {
+  const [s, show] = useState(initial),
+    [sessions, setSessions] = useState(list);
+  const [busy, lock] = useState(false),
+    [error, warn] = useState('');
+  const [question, ask] = useState(''),
+    [follow, draft] = useState('');
+  const [settings, configure] = useState(false);
+  async function change(path: string, body?: unknown, method?: string) {
+    if (busy) return;
+    lock(true);
+    warn('');
+    try {
+      const result = await api(path, body, method);
+      const next = result.id ? session.parse(result) : undefined;
+      show(next);
+      draft('');
+      ask('');
+      configure(false);
+      if (next) localStorage.setItem('session', next.id);
+      else localStorage.removeItem('session');
+      setSessions(await api('sessions'));
+    } catch (e) {
+      warn((e as Error).message);
+    } finally {
+      lock(false);
+    }
+  }
+  const live = s?.nodes.filter((x) => !x.deletedAt) || [];
+  const n = live.find((x) => x.id === s?.activeNodeId);
+  const answer = s?.revisions.find((a) => a.id === n?.currentAnswerRevisionId);
+  const path: Question[] = [];
+  for (let item = n; item; item = live.find((x) => x.id === item?.parentId)) path.unshift(item);
+  const select = (nodeId: string) => change('sessions/' + s!.id + '/select', { nodeId });
+  const branch = 'nodes/' + n?.id;
+  function mark(understanding: Question['understanding'], back = false) {
+    const ids = new Set([n!.id]);
+    for (const x of live) if (ids.has(x.parentId!)) ids.add(x.id);
+    if (
+      understanding === 'resolved' &&
+      live.some((x) => x !== n && ids.has(x.id) && x.understanding === 'unresolved') &&
+      !confirm('There are unresolved questions below this one. Resolve anyway?')
+    )
+      return;
+    change(branch + '/understanding', { understanding, back }, 'PATCH');
+  }
+  return (
+    <>
+      <header>
+        <div className="brand">
+          <b>
+            <GitFork />
+          </b>
+          DFS Learn
+        </div>
+        {!!sessions.length && (
+          <label className="switch">
+            <FolderOpen />
+            <select
+              disabled={busy}
+              aria-label="Open session"
+              value={s?.id || ''}
+              onChange={(e) => change('sessions/' + e.target.value)}
+            >
+              <option value="" disabled>
+                Open session
+              </option>
+              {sessions.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {s && (
+          <button title="Session settings" onClick={() => configure(!settings)}>
+            <Settings2 />
+          </button>
+        )}
+        <span className="provider">
+          {provider.id === 'mock' ? 'Mock provider' : 'Codex CLI'} · {s?.modelId || 'default'}
+        </span>
+        <button
+          className="outline"
+          disabled={busy}
+          onClick={() => {
+            show(undefined);
+            configure(false);
+            warn('');
+            ask('');
+          }}
+        >
+          <Plus />
+          New session
+        </button>
+      </header>
+      {error && (
+        <div role="alert">
+          {error}
+          <button onClick={() => warn('')}>Dismiss</button>
+        </div>
+      )}
+      {settings && s && (
+        <form
+          className="settings"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const data = new FormData(e.currentTarget);
+            change(
+              'sessions/' + s.id,
+              {
+                title: data.get('title'),
+                modelId: data.get('model') || null,
+                language: data.get('language') || null,
+              },
+              'PATCH',
+            );
+          }}
+        >
+          <label>
+            Title
+            <input required name="title" defaultValue={s.title} />
+          </label>
+          <label>
+            Model
+            <input name="model" defaultValue={s.modelId || ''} />
+          </label>
+          <label>
+            Language
+            <input name="language" defaultValue={s.language || ''} />
+          </label>
+          <button className="primary">Save</button>
+          <button
+            type="button"
+            className="danger"
+            onClick={() =>
+              confirm('Permanently delete this entire session and all its answers?') &&
+              change('sessions/' + s.id, { confirm: true }, 'DELETE')
+            }
+          >
+            Delete session
+          </button>
+        </form>
+      )}
+      {!s || !n ? (
+        <main className="welcome">
+          <div className="intro">
+            <div className="motif" aria-hidden>
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <h1>What do you want to understand?</h1>
+            <p>Start with a question. Follow each idea as deep as you like.</p>
+            <form
+              className="composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const data = new FormData(e.currentTarget);
+                change('sessions', {
+                  question,
+                  providerId: provider.id,
+                  modelId: data.get('model') || null,
+                  language: data.get('language') || null,
+                });
+              }}
+            >
+              <textarea
+                aria-label="Root question"
+                autoFocus
+                maxLength={5000}
+                placeholder="Ask a question…"
+                value={question}
+                onChange={(e) => ask(e.target.value)}
+              />
+              <div className="row">
+                <details>
+                  <summary>
+                    <Settings2 />
+                    Preferences
+                  </summary>
+                  <input name="model" aria-label="Model" placeholder="Default model" />
+                  <input name="language" aria-label="Language" placeholder="Answer language" />
+                </details>
+                <button className="primary" disabled={busy || !question.trim()}>
+                  Start learning <ArrowRight />
+                </button>
+              </div>
+            </form>
+            <div className="ideas">
+              {[
+                'How does depth-first search work?',
+                'Why do we need an index in a database?',
+                'What is a Fourier transform?',
+              ].map((q) => (
+                <button key={q} onClick={() => ask(q)}>
+                  <ArrowUpLeft />
+                  {q}
+                </button>
+              ))}
+            </div>
+            <small>
+              {provider.id === 'mock'
+                ? 'Mock mode uses a sample explanation for every question.'
+                : 'Starting a session uses your Codex account and may incur costs.'}
+            </small>
+          </div>
+        </main>
+      ) : (
+        <main className="workspace" inert={busy}>
+          <Tree
+            key={s.id}
+            s={s}
+            select={select}
+            undo={(id) => change('deletions/' + id + '/restore', {})}
+          />
+          <section>
+            <nav>
+              {path.map((x, i) => (
+                <React.Fragment key={x.id}>
+                  {i > 0 && <ChevronRight />}
+                  <button title={x.question} onClick={() => select(x.id)}>
+                    {i ? x.question : 'Root'}
+                  </button>
+                </React.Fragment>
+              ))}
+            </nav>
+            <div className="reader" key={n.id}>
+              <div className="article">
+                <div className="row">
+                  <span className={'badge ' + n.understanding}>
+                    <Status node={n} />
+                    {n.understanding}
+                  </span>
+                  {n.parentId && (
+                    <button
+                      title="Delete branch"
+                      onClick={() =>
+                        confirm('Delete this question and its descendants? You can undo this.') &&
+                        change(branch, {}, 'DELETE')
+                      }
+                    >
+                      <Trash2 />
+                    </button>
+                  )}
+                </div>
+                <h1>{n.question}</h1>
+                <article>
+                  <Markdown
+                    remarkPlugins={[gfm, math]}
+                    rehypePlugins={[katex, highlight]}
+                    skipHtml
+                    components={{
+                      img: () => null,
+                      a: ({ href, children }) =>
+                        href && /^https?:\/\//.test(href) ? (
+                          <a href={href} target="_blank" rel="noopener noreferrer">
+                            {children}
+                          </a>
+                        ) : (
+                          <>{children}</>
+                        ),
+                    }}
+                  >
+                    {answer?.markdown}
+                  </Markdown>
+                </article>
+              </div>
+            </div>
+            <div className="bottom">
+              <div className="actions">
+                {n.parentId && (
+                  <button onClick={() => select(n.parentId!)}>
+                    <ArrowUpLeft />
+                    Parent
+                  </button>
+                )}
+                {n.understanding === 'unresolved' ? (
+                  <>
+                    <button onClick={() => mark('blackbox', !!n.parentId)}>
+                      <Box />
+                      Blackbox{n.parentId ? ' & return' : ''}
+                    </button>
+                    <button className="success" onClick={() => mark('resolved', !!n.parentId)}>
+                      <Check />
+                      Resolve{n.parentId ? ' & return' : ''}
+                    </button>
+                  </>
+                ) : (
+                  <button onClick={() => mark('unresolved')}>
+                    <Undo2 />
+                    Reopen
+                  </button>
+                )}
+              </div>
+              <form
+                className="follow"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  change(branch + '/children', { question: follow });
+                }}
+              >
+                <input
+                  aria-label="Follow-up question"
+                  maxLength={5000}
+                  placeholder="Ask a follow-up question…"
+                  value={follow}
+                  onChange={(e) => draft(e.target.value)}
+                />
+                <button className="primary" disabled={busy || !follow.trim()}>
+                  <ArrowUp />
+                  Add child
+                </button>
+              </form>
+            </div>
+          </section>
+        </main>
+      )}
+    </>
+  );
 }
 async function start() {
   const ticket = location.hash.slice(1);
   history.replaceState(null, '', location.pathname);
   if (ticket) await api('login', { ticket });
   const [provider] = providers.parse(await api('providers'));
+  const list: Summary[] = await api('sessions');
+  const last = list.find((x) => x.id === localStorage.getItem('session')) || list[0];
   root.render(
-    <main>
-      <h1>DFS Learn</h1>
-      <p>{provider.id} provider ready</p>
-    </main>,
+    <App
+      provider={provider}
+      list={list}
+      initial={last && session.parse(await api('sessions/' + last.id))}
+    />,
   );
 }
 start().catch((e) => root.render(<p role="alert">{e.message}</p>));

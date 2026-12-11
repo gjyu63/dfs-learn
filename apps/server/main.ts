@@ -1,3 +1,5 @@
+import { api, errors } from './api.ts';
+import { Store } from './store.ts';
 import express from 'express';
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
@@ -54,6 +56,8 @@ app.use('/api/v1', (req, res, next) => {
 app.get('/api/v1/providers', async (_, res) =>
   res.json([{ id: provider.id, ...(await provider.checkAvailability()) }]),
 );
+app.use('/api/v1', api(new Store(db), provider));
+app.use(errors);
 const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {
   const address = server.address();
   if (!address || typeof address === 'string') throw Error('Cannot bind server');

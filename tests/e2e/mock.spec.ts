@@ -1,15 +1,73 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { serve, temp } from './server.ts';
-test('authenticated local app loads', async ({ page }) => {
-  const home = temp(),
-    app = await serve(home);
+import type { Session } from '../../packages/contracts/index.ts';
+export const snapshot = (page: Page): Promise<Session> =>
+  page.evaluate(async () =>
+    fetch('/api/v1/sessions/' + localStorage.getItem('session')).then((r) => r.json()),
+  );
+export async function create(page: Page, question: string) {
+  await page.getByLabel('Root question').fill(question);
+  await page.getByRole('button', { name: 'Start learning' }).click();
+  await expect(page.getByRole('heading', { name: question, exact: true })).toBeVisible();
+}
+test('M01 M02 M04 M05 • explore, return, restore and restart', async ({ page }) => {
+  const home = temp();
+  let app = await serve(home);
+  const click = async (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const heading = async (name: string) =>
+    expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  const add = async (name: string) => {
+    await page.getByLabel('Follow-up question').fill(name);
+    await click('Add child');
+    await heading(name);
+  };
+  page.on('dialog', (d) => d.accept());
   try {
     await page.goto(app.url);
-    await expect(page.getByRole('heading', { name: 'DFS Learn' })).toBeVisible();
-    await expect(page.getByText('mock provider ready')).toBeVisible();
+    await create(page, 'Traversal');
+    await expect(page.locator('.katex').first()).toBeVisible();
+    await expect(page.locator('pre code')).toContainText('explore');
+    for (let i = 1; i <= 5; i++) await add('Step ' + i);
+    await expect(page.locator('nav button')).toHaveCount(6);
+    await expect(page.locator('.frame path[stroke="#bdbbcc"]')).toHaveCount(5);
     await page.reload();
-    await expect(page.getByText('mock provider ready')).toBeVisible();
+    await heading('Step 5');
+    await app.stop();
+    app = await serve(home);
+    await page.goto(app.url);
+    await heading('Step 5');
+    await click('Resolve & return');
+    await heading('Step 4');
+    await click('Blackbox & return');
+    await heading('Step 3');
+    await page.locator('.node').filter({ hasText: 'Step 4' }).click();
+    await click('Reopen');
+    await expect(page.locator('.badge')).toHaveText('unresolved');
+    await click('Parent');
+    await add('Sibling');
+    await expect(page.locator('.node span')).toHaveText([
+      'Traversal',
+      'Step 1',
+      'Step 2',
+      'Step 3',
+      'Step 4',
+      'Step 5',
+      'Sibling',
+    ]);
+    await page.locator('.node').filter({ hasText: 'Step 4' }).click();
+    await page.getByTitle('Delete branch').click();
+    await heading('Step 3');
+    await expect(page.locator('.node')).toHaveCount(5);
+    await page.getByText('Undo deletion', { exact: false }).click();
+    await heading('Step 4');
+    await expect(page.locator('.node')).toHaveCount(7);
+    await page.locator('aside').getByText('Root').click();
+    await heading('Traversal');
+    const s = await snapshot(page);
+    expect(s.runs).toHaveLength(7);
+    expect(s.nodes[0].understanding).toBe('unresolved');
+    expect(s.nodes[5].understanding).toBe('resolved');
   } finally {
     await app.stop();
     rmSync(home, { recursive: true });

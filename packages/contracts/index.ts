@@ -12,3 +12,57 @@ export type Answer = z.infer<typeof answer>;
 export const providers = z.array(
   z.object({ id: z.string(), available: z.boolean(), detail: z.string().optional() }),
 );
+export const id = z.uuid();
+export const question = z.string().trim().min(1).max(5000);
+export const state = z.enum(['unresolved', 'resolved', 'blackbox']);
+export const settings = z.strictObject({
+  title: z.string().trim().min(1).max(150),
+  modelId: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/)
+    .nullable(),
+  language: z.string().trim().min(1).max(80).nullable(),
+});
+export const create = settings.partial().extend({ question, providerId: z.string() });
+export const child = z.strictObject({ question });
+const timestamps = { createdAt: z.string(), updatedAt: z.string() };
+const node = z.object({
+  id,
+  sessionId: id,
+  parentId: id.nullable(),
+  position: z.int(),
+  question,
+  understanding: state,
+  currentAnswerRevisionId: id.nullable(),
+  deletedAt: z.string().nullable(),
+  deletionGroupId: id.nullable(),
+  ...timestamps,
+});
+export const revision = answer.extend({ id, nodeId: id, runId: id, createdAt: z.string() });
+export const run = z.object({
+  id,
+  nodeId: id,
+  sessionId: id,
+  providerId: z.string(),
+  modelId: z.string().nullable(),
+  kind: z.enum(['explain', 'regenerate', 'synthesize']),
+  state: z.enum(['queued', 'running', 'completed', 'cancelled', 'failed', 'interrupted']),
+  message: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  errorCode: z.string().nullable(),
+});
+export const session = settings.extend({
+  id,
+  rootNodeId: id,
+  activeNodeId: id,
+  providerId: z.string(),
+  nodes: z.array(node),
+  runs: z.array(run),
+  revisions: z.array(revision),
+  ...timestamps,
+});
+export type Session = z.infer<typeof session>;
+export type Question = z.infer<typeof node>;
+export type Run = z.infer<typeof run>;
+export type Revision = z.infer<typeof revision>;
