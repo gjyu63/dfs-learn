@@ -64,6 +64,8 @@ The skill validator passed. Codex CLI 0.157.0 listed the personal skill in `code
 
 ## Acceptance and extension
 
+See the [MVP acceptance report](docs/acceptance.md) for tested versions, outcomes and live usage.
+
 Run `DFS_LEARN_LIVE=1 DFS_LEARN_MAX_LIVE_RUNS=4 npm run test:acceptance` to rebuild and run all deterministic and live checks in order. Before release, record the commit or staged tree, review the latest local live report and fixture hashes, and confirm L01–L04 all passed with four distinct runs. A blocked or unrequested live suite leaves acceptance open. Live evidence uses screenshots and bounded answers. Raw Playwright traces are disabled for live calls to avoid saving credentials. Mock and fake-CLI failure traces stay local.
 
 To add a provider, implement `AgentProvider` in `packages/agent-providers`, supply diagnostics and normalized events, and register it in server startup and the launcher provider choices. Validate final answers through the shared schema. Exercise missing terminal events, cancellation, limits and browser delivery. Keep invocation details out of learning-core. Sessions are SQLite-backed JSON aggregates intended for individual study. Very large trees and long revision histories increase the cost of each snapshot.
