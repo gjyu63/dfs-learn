@@ -1,0 +1,115 @@
+# DFS Learn reference
+
+For a first session, start with the [README](../README.md). Run the commands here from a built checkout unless indicated otherwise.
+
+## Install Codex alongside another version
+
+This build checks for Codex CLI `0.157.x`. You can install the tested version in a separate directory and put it first on the current shell's search path. This leaves your global installation in place.
+
+```sh
+npm install --prefix "$HOME/.local/share/dfs-learn-cli" @openai/codex@0.157.0
+export PATH="$HOME/.local/share/dfs-learn-cli/node_modules/.bin:$PATH"
+codex --version
+codex login
+npm run dfs-learn -- doctor
+```
+
+Repeat the `export` in a new shell, or set `DFS_CODEX_BIN` to the absolute path of the installed executable. The doctor checks the build, executable, version, required flags, and login status. Model access and available quota are only established by a real request.
+
+## Launcher
+
+`npm run dfs-learn -- open` starts a background server or reuses the instance for the same data directory. The launcher sends the initial question and folder over a private Unix socket. Command-line arguments may be visible to your local system and shell history. Enter sensitive questions directly in the browser.
+
+To run `dfs-learn` from any directory, link the executable from this checkout and keep the checkout in place. Add the `export` line to your shell profile if needed.
+
+```sh
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/packages/cli/dfs-learn.mjs" "$HOME/.local/bin/dfs-learn"
+export PATH="$HOME/.local/bin:$PATH"
+dfs-learn doctor
+dfs-learn open
+```
+
+| Task                                       | Command                                                                       |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| Open a session for the current project     | `dfs-learn open --workspace "$PWD" --question "How does this project start?"` |
+| Print a private browser link               | `dfs-learn open --no-browser`                                                 |
+| Stop the current instance                  | `dfs-learn stop`                                                              |
+| Run in the foreground on an available port | `dfs-learn serve --port 0 --no-browser` or `npm start` from the checkout      |
+
+Keep launch links private. Each works once and expires after ten minutes. The server listens on loopback for a single local user. Avoid forwarding its port or exposing it through a tunnel.
+
+## Launch from a coding agent
+
+Install the launcher on your PATH first. A shell-capable agent running on the same machine can then use the [DFS Learn skill](../skills/dfs-learn/SKILL.md) to open a question in your browser. You approve the workspace and start generation there. Codex CLI supplies explanations regardless of which agent opened the app.
+
+For a personal installation, run these commands from the DFS Learn checkout.
+
+```sh
+mkdir -p "$HOME/.agents/skills"
+cp -R skills/dfs-learn "$HOME/.agents/skills/"
+```
+
+For a project installation, copy the folder to `.agents/skills/dfs-learn` or Copilot's `.github/skills/dfs-learn`. Restart the host and ask it to open a DFS Learn session. See [Codex skill discovery](https://developers.openai.com/codex/skills/) and [Copilot skill locations](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) for host-specific details. The [acceptance report](acceptance.md) records which hosts were checked.
+
+## Settings and troubleshooting
+
+Use **Preferences** before starting a session to choose a model or answer language. Use **Session settings** to rename a session, change its workspace, model, or language, or delete the whole session. Deleting a branch has an undo action. Deleting a session is permanent.
+
+| Environment variable | Default         | Purpose                                                                      |
+| -------------------- | --------------- | ---------------------------------------------------------------------------- |
+| `DFS_LEARN_HOME`     | `~/.dfs-learn`  | Private SQLite data and server state                                         |
+| `DFS_PROVIDER`       | `codex`         | Use `mock` for fixed sample answers                                          |
+| `DFS_CODEX_BIN`      | `codex` on PATH | Absolute path to a trusted local executable                                  |
+| `DFS_TIMEOUT_MS`     | `180000`        | Maximum generation time in milliseconds                                      |
+| `DFS_PROMPT_LIMIT`   | `48000`         | Character budget for the assembled prompt. Older excerpts are clipped first. |
+
+- **Browser didn't open?** Use the printed link. Run `open` again for a fresh one.
+- **Wrong provider or settings?** A running server keeps its startup environment. Stop it with the same `DFS_LEARN_HOME` and start again, or choose a separate directory. A session keeps the provider it was created with.
+- **Generation failed or was interrupted?** The previous successful answer stays available. Check the error and use **Retry** when ready. DFS Learn never automatically resubmits an interrupted question.
+- **Need a backup?** Stop the server and copy the entire data directory to secure storage. Only one server can use a directory at a time. Large trees and long revision histories increase the cost of loading and saving a session.
+
+## Workspace access and sources
+
+Enter an absolute folder path or choose a recent folder. Confirm its resolved path before use. Wait for active runs to finish or cancel them before switching folders. Changes apply to future generations. Earlier citations still open against the folder used for that answer.
+
+The app rejects overlapping data and workspace folders and checks for project Codex configuration and hooks. It runs Codex with read-only permissions, ignores user configuration and rules, and disables web search, hooks, plugins, apps, and subagents. Review your installation and any managed settings. Use only trusted local projects. The working directory is a starting point for reads, and the model service may receive source excerpts.
+
+The source viewer accepts ordinary UTF-8 files up to 512 KiB. Each excerpt is limited to 200 lines and 24,000 characters. The viewer excludes symlinks, hidden paths, and common credential files. Those filters apply to the viewer. They cannot limit every file the model can inspect. When the current file hash differs from the recorded hash, the viewer marks the source stale and shows the current text. It doesn't archive historical file contents.
+
+## Testing
+
+After `npm ci` and `npm run build`, run the deterministic checks. They use temporary databases and make no real model calls.
+
+```sh
+npm test
+npm run test:e2e:mock
+npm run test:e2e:cli
+```
+
+Browser tests default to installed Google Chrome. To use bundled Chromium, run `npx playwright install chromium` and set `DFS_BROWSER=chromium`.
+
+### Live acceptance
+
+Live tests consume Codex quota. They resolve the installed CLI from PATH, use one worker, and make no automatic retries. Set `DFS_LEARN_TEST_MODEL` for a specific available model. One CLI invocation can involve multiple model requests.
+
+Choose one command depending on the scope you want. The full acceptance command rebuilds and runs all deterministic checks before the live suite.
+
+```sh
+# General question only, after deterministic checks
+DFS_LEARN_LIVE=1 DFS_LEARN_MAX_LIVE_RUNS=1 npm run test:e2e:live
+
+# General question and temporary Git repository, after deterministic checks
+DFS_LEARN_LIVE=1 DFS_LEARN_MAX_LIVE_RUNS=4 npm run test:e2e:live
+
+# Full acceptance, including the four live launches
+DFS_LEARN_LIVE=1 DFS_LEARN_MAX_LIVE_RUNS=4 npm run test:acceptance
+```
+
+Before release, check that L01–L04 passed with four distinct runs. Record the commit or staged tree, review the answers for grounding and synthesis, and compare the fixture hashes and Git status. A blocked or unrequested live suite leaves acceptance open.
+
+Keep the ignored `artifacts/` directory private. Live evidence includes screenshots, bounded fixture answers, and run summaries. Raw live Playwright traces are disabled to avoid retaining credentials. Mock and fake-CLI failure traces stay local.
+
+## Adding a provider
+
+Implement [AgentProvider](../packages/agent-providers/index.ts) and register it in [server startup](../apps/server/main.ts), the [launcher](../packages/cli/dfs-learn.mjs), and [launch settings](../apps/server/handoff.ts). Update the browser's provider label. Translate provider output into normalized events and validate final answers with the [shared schema](../packages/contracts/index.ts). Keep provider-specific logic out of learning-core. Test cancellation, size limits, missing terminal events, and browser delivery.

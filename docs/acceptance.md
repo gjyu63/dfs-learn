@@ -30,4 +30,4 @@ The table shows CLI-reported usage. Counts can include repeated context. They do
 | M5    | L03   | `26228ec3-26a4-48e8-909a-70852670c8cc` |        36277 |           409 |    13.9 |
 | M5    | L04   | `bb131d34-8ef0-46ec-8f8b-19ec76b32320` |        37287 |           467 |    15.3 |
 
-Run the [acceptance command](../README.md#acceptance-and-extension) to reproduce these checks with a new temporary repository. Each full run requires live authorization. These tests cover trusted local fixtures. They do not establish filesystem isolation for hostile repositories.
+Run the [acceptance command](reference.md#live-acceptance) to reproduce these checks with a new temporary repository. Each full run requires live authorization. These tests cover trusted local fixtures. They do not establish filesystem isolation for hostile repositories.
