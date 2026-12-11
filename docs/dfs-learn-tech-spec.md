@@ -347,7 +347,7 @@ Future Copilot/Claude/ACP adapters may be added behind `AgentProvider`. Do not b
 
 ### 7.1 Workspace selection
 
-The browser accepts a server-side directory path (a standard browser file picker does not reliably expose an absolute host path). Support typed path, recent approved paths, and a CLI-provided initial path; an optional native folder picker is not required. Resolve and validate the canonical path on the server, verify it is a directory, and request explicit approval before first use. Never accept arbitrary file reads or a different working directory through an LLM response. A missing/moved workspace must trigger a clear error rather than falling back silently to another directory.
+The browser accepts a server-side directory path (a standard browser file picker does not reliably expose an absolute host path). The web picker lists visible subfolders of the user’s home directory one level at a time, skipping symlinks and the app data directory. Also support typed paths, recent approved paths, and a CLI-provided initial path. Resolve and validate the canonical path on the server, verify it is a directory, and request explicit approval before first use. Never accept arbitrary file reads or a different working directory through an LLM response. A missing/moved workspace must trigger a clear error rather than falling back silently to another directory.
 
 The selected workspace is attached to a learning session. Changing the workspace requires explicit confirmation, cancels or blocks active runs, and affects future generations only. Historical revisions retain their workspace association; references are opened against that original workspace if still approved and accessible. General-learning sessions use no project context. Do not recursively preload the repository into the prompt. Let Codex inspect relevant files using its own read/search capabilities.
 
@@ -376,6 +376,7 @@ Use versioned local endpoints (`/api/v1` prefix). Request/response details are i
 | --- | --- |
 | `GET /health` | Local server readiness, no sensitive details |
 | `GET /api/v1/providers` | Provider availability and safe configuration metadata |
+| `POST /api/v1/workspaces/browse` | List subfolders under Home without registering a workspace |
 | `POST /api/v1/workspaces` | Validate and register user-approved workspace |
 | `GET /api/v1/sessions` | List sessions |
 | `POST /api/v1/sessions` | Create root and enqueue first generation |

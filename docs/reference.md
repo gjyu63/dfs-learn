@@ -71,7 +71,11 @@ Use **Preferences** before starting a session to choose a model or answer langua
 
 ## Workspace access and sources
 
-Enter an absolute folder path or choose a recent folder. Confirm its resolved path before use. Wait for active runs to finish or cancel them before switching folders. Changes apply to future generations. Earlier citations still open against the folder used for that answer.
+In **New session** or **Session settings**, click **Choose folder**. Pick a recent project or browse from your home folder. The filter searches the current folder by name. Open the project and click **Use this folder**. For hidden folders, symlinks, or projects outside your home folder, enter the absolute path directly in the browser.
+
+Browsing lists folder names one level at a time. It makes no model calls. Confirm the resolved path when you click **Start learning** or **Save**. To disconnect a project, click **Clear folder** beside the path, then **Save** and confirm.
+
+Wait for active runs to finish or cancel them before switching folders. Changes apply to future generations. Earlier citations still open against the folder used for that answer.
 
 The app rejects overlapping data and workspace folders and checks for project Codex configuration and hooks. It runs Codex with read-only permissions, ignores user configuration and rules, and disables web search, hooks, plugins, apps, and subagents. Review your installation and any managed settings. Use only trusted local projects. The working directory is a starting point for reads, and the model service may receive source excerpts.
 

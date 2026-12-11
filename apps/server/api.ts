@@ -26,6 +26,12 @@ export function api(store: Store, manager: Manager) {
   router.get('/workspaces', (_, res) =>
     res.json(store.db.prepare('SELECT * FROM workspaces ORDER BY approvedAt DESC').all()),
   );
+  router.post('/workspaces/browse', async (req, res) => {
+    const { segments } = z
+      .strictObject({ segments: z.array(z.string().min(1).max(255)).max(128) })
+      .parse(req.body);
+    res.json(await manager.spaces.browse(segments));
+  });
   router.post('/workspaces', (req, res) => {
     const { path, approved } = z
       .strictObject({ path: z.string().min(1).max(4096), approved: z.boolean() })

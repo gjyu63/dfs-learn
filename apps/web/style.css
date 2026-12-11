@@ -617,7 +617,12 @@ pre code.hljs {
   padding: 8px 10px;
   min-width: 0;
 }
+.folder {
+  padding-inline: 0;
+  gap: 6px;
+}
 .folder input {
+  text-overflow: ellipsis;
   width: 100%;
   min-width: 0;
 }
@@ -641,4 +646,104 @@ pre code.hljs {
 .sources p {
   color: var(--muted);
   padding: 5px;
+}
+
+.folder button {
+  flex: none;
+  padding: 8px;
+}
+.folder .chooseFolder {
+  color: var(--accent);
+  background: var(--tint);
+  padding-inline: 11px;
+}
+.folder .chooseFolder:hover {
+  background: #e7e0ff;
+}
+.settings .folder {
+  flex: 1 1 340px;
+}
+.picker {
+  width: min(500px, 94vw);
+  max-height: 90dvh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: inherit;
+  box-shadow: 0 12px 60px #21144e33;
+}
+.picker[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.picker::backdrop {
+  background: #231b4340;
+}
+.picker h2 {
+  font-size: 19px;
+  font-weight: 650;
+}
+.pickerPath,
+.pickerActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pickerPath {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pickerPath button {
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.pickerPath span {
+  max-height: 4.7em;
+  overflow: auto;
+}
+.picker input {
+  font-size: 14px;
+  border-radius: 9px;
+  padding: 9px 12px;
+  background: #f6f5fa;
+}
+.pickerList {
+  min-height: 90px;
+  height: min(320px, 42dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border-block: 1px solid var(--line);
+}
+.pickerList strong,
+.pickerList p {
+  display: block;
+  padding: 9px;
+  font-size: 13px;
+}
+.pickerList strong {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pickerList button {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 10px 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  outline-offset: -2px;
+}
+.pickerList button svg:first-child {
+  color: var(--accent);
+}
+.pickerList button svg:last-child {
+  color: var(--muted);
+  margin-left: auto;
+}
+.pickerActions {
+  justify-content: flex-end;
 }

@@ -60,14 +60,15 @@ Opening the app, reading, navigating, and marking progress use no model quota. W
 
 ### Explore a codebase
 
-Curious how DFS Learn works? Ask it about its own code from the checkout.
+Once the app is open, you can switch projects entirely in the browser. Try asking DFS Learn about its own code.
 
-```sh
-npm run dfs-learn -- open --workspace "$PWD" \
-  --question "When I ask a follow-up, how does DFS Learn decide what to send to Codex?"
-```
+1. Click **New session** → **Choose folder**. Open the folder where you cloned `dfs-learn`, then click **Use this folder**. You can also pick a recent project.
+2. Ask _When I ask a follow-up, how does DFS Learn decide what to send to Codex?_
+3. Click **Start learning**, review the full folder path, and approve it.
 
-Review the folder in the browser and approve it when you're ready. Open a source reference to see the cited lines, then choose **Ask about this code** to start a branch from the excerpt. A verified reference means DFS Learn checked the file and line range. You still get to judge the explanation.
+Open a source reference to see the cited lines, then choose **Ask about this code** to start a branch from the excerpt. A verified reference means DFS Learn checked the file and line range. You still get to judge the explanation.
+
+To switch projects in an existing session, open **Session settings**, choose a folder, and click **Save**. Earlier answers keep their original source links.
 
 **Your sessions live on your computer.** Codex may send questions and source excerpts to its model service. Use only trusted repositories you're allowed to share. Read-only mode limits writes. Codex may still read files outside the selected folder.
 

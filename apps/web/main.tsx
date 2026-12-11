@@ -1,3 +1,4 @@
+import { WorkspaceField } from './WorkspaceField.tsx';
 import { Sources } from './Sources.tsx';
 import { usePassage } from './passage.ts';
 import React, { useState, useEffect } from 'react';
@@ -47,7 +48,7 @@ function App({
   pending?: { workspace?: string; question?: string };
   list: Summary[];
 }) {
-  const [prefill, setPrefill] = useState(pending?.workspace || '');
+  const [folderPath, setFolderPath] = useState(pending?.workspace);
   const [s, show] = useState(initial),
     [sessions, setSessions] = useState(list);
   const [busy, lock] = useState(false),
@@ -59,9 +60,13 @@ function App({
   const [returned, returnFrom] = useState<string>();
   const [workspaces, recent] = useState<{ id: string; canonicalPath: string }[]>([]);
   useEffect(() => {
+    let active = true;
     api('workspaces')
-      .then(recent)
-      .catch((e) => warn(e.message));
+      .then((items) => active && recent(items))
+      .catch((e) => active && warn(e.message));
+    return () => {
+      active = false;
+    };
   }, [s?.workspaceId]);
   const workspace = workspaces.find((w) => w.id === s?.workspaceId)?.canonicalPath;
   const [settings, configure] = useState(false);
@@ -72,8 +77,9 @@ function App({
     try {
       if (body && typeof body === 'object' && 'folder' in body) {
         const { folder, ...data } = body;
-        const raw = String(folder || '').trim();
-        let workspaceId = s?.workspaceId ?? null;
+        const raw = String(folder || '');
+        // A settings edit in an older tab must not restore a previous workspace.
+        let workspaceId: string | null | undefined = method === 'PATCH' ? undefined : null;
         if (raw !== (workspace || '')) {
           if (raw) {
             const check = await api('workspaces', { path: raw, approved: false });
@@ -106,7 +112,7 @@ function App({
       }
       if (result.runId) choose(undefined);
       show(next);
-      setPrefill('');
+      setFolderPath(undefined);
       draft('');
       attach(null);
       ask('');
@@ -204,7 +210,13 @@ function App({
           </label>
         )}
         {s && (
-          <button title="Session settings" onClick={() => configure(!settings)}>
+          <button
+            title="Session settings"
+            onClick={() => {
+              setFolderPath(undefined);
+              configure(!settings);
+            }}
+          >
             <Settings2 />
           </button>
         )}
@@ -217,7 +229,7 @@ function App({
           disabled={busy}
           onClick={() => {
             show(undefined);
-            setPrefill('');
+            setFolderPath(undefined);
             configure(false);
             warn('');
             ask('');
@@ -263,16 +275,11 @@ function App({
             Language
             <input name="language" defaultValue={s.language || ''} />
           </label>
-          <label>
-            Workspace
-            <input
-              name="folder"
-              key={workspace}
-              defaultValue={workspace || ''}
-              list="folders"
-              placeholder="No workspace"
-            />
-          </label>
+          <WorkspaceField
+            value={folderPath ?? workspace ?? ''}
+            onChange={setFolderPath}
+            recent={workspaces}
+          />
           <button className="primary">Save</button>
           <button
             type="button"
@@ -319,17 +326,11 @@ function App({
                 value={question}
                 onChange={(e) => ask(e.target.value)}
               />
-              <label className="folder">
-                <FolderOpen size={17} />
-                <input
-                  list="folders"
-                  aria-label="Workspace path"
-                  key={prefill}
-                  defaultValue={prefill}
-                  name="folder"
-                  placeholder="Workspace path (optional)"
-                />
-              </label>
+              <WorkspaceField
+                value={folderPath ?? ''}
+                onChange={setFolderPath}
+                recent={workspaces}
+              />
               <div className="row">
                 <details>
                   <summary>

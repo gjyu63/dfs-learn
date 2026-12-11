@@ -9,6 +9,7 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
+import { readdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, resolve, sep, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -19,25 +20,51 @@ type Ref = Answer['sources'][number];
 function inside(base: string, path: string) {
   return base === path || path.startsWith(base.endsWith(sep) ? base : base + sep);
 }
+function visibleFolder(name: string) {
+  return !name.startsWith('.') && !/[\/\x00-\x1f]/.test(name);
+}
 export class Workspaces {
   constructor(
     readonly db: DatabaseSync,
     readonly home: string,
   ) {}
+  async browse(segments: string[]) {
+    try {
+      if (!segments.every(visibleFolder)) throw Error();
+      const root = await realpath(homedir());
+      const data = await realpath(this.home);
+      const path = join(root, ...segments);
+      if (!inside(root, path) || inside(data, path) || (await realpath(path)) !== path)
+        throw Error();
+      const entries = await readdir(path, { withFileTypes: true });
+      if ((await realpath(path)) !== path) throw Error();
+      const folders = entries
+        .filter(
+          (entry) =>
+            entry.isDirectory() && visibleFolder(entry.name) && join(path, entry.name) !== data,
+        )
+        .map((entry) => entry.name)
+        .sort((a, b) => a.localeCompare(b));
+      return { path, folders, canSelect: !inside(path, data) && path !== root };
+    } catch {
+      throw new Problem('Cannot browse this folder. Go up or enter a project path directly.');
+    }
+  }
   validate(path: string) {
     if (!isAbsolute(path)) throw new Problem('Enter an absolute local directory path.');
     let root: string;
     try {
-      root = realpathSync(path);
+      root = realpathSync.native(path);
       if (!statSync(root).isDirectory()) throw Error();
       accessSync(root, constants.R_OK | constants.X_OK);
     } catch {
       throw new Problem('Workspace unavailable. Choose a readable directory.');
     }
-    const home = realpathSync(this.home);
-    if (inside(root, home) || inside(home, root))
+    const data = realpathSync.native(this.home);
+    if (inside(root, data) || inside(data, root))
       throw new Problem('Choose a workspace separate from DFS Learn data.');
-    for (let p = root; p !== dirname(p) && p !== homedir(); p = dirname(p)) {
+    const home = realpathSync.native(homedir());
+    for (let p = root; p !== dirname(p) && p !== home; p = dirname(p)) {
       if (
         existsSync(join(p, '.codex', 'config.toml')) ||
         existsSync(join(p, '.codex', 'hooks.json'))
