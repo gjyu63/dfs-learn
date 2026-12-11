@@ -1,0 +1,62 @@
+import express from 'express';
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { database } from '../../packages/learning-core/db.ts';
+import { Mock } from '../../packages/agent-providers/index.ts';
+
+process.umask(0o077);
+const home = resolve(process.env.DFS_LEARN_HOME || resolve(homedir(), '.dfs-learn'));
+const db = database(home);
+const provider = new Mock();
+const app = express();
+const secret = () => randomBytes(32).toString('hex');
+const ticket = secret(),
+  cookie = secret();
+let redeemed = false;
+let origin: string;
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy':
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cache-Control': 'no-store',
+  });
+  if (
+    'http://' + req.headers.host !== origin ||
+    (req.headers.origin && req.headers.origin !== origin)
+  )
+    return res.sendStatus(403);
+  next();
+});
+app.get('/health', (_, res) => res.json({ ready: true }));
+app.use(express.static(resolve(import.meta.dirname, '../web/dist')));
+app.use(
+  '/api/v1',
+  (req, res, next) => {
+    if (req.method !== 'GET' && (req.headers.origin !== origin || !req.is('application/json')))
+      return res.sendStatus(403);
+    next();
+  },
+  express.json({ limit: '64kb' }),
+);
+app.post('/api/v1/login', (req, res) => {
+  if (redeemed || req.body?.ticket !== ticket) return res.sendStatus(403);
+  redeemed = true;
+  res.cookie('dfs', cookie, { httpOnly: true, sameSite: 'strict', path: '/api/v1' }).json({});
+});
+app.use('/api/v1', (req, res, next) => {
+  if (!req.headers.cookie?.split('; ').includes('dfs=' + cookie)) return res.sendStatus(401);
+  next();
+});
+app.get('/api/v1/providers', async (_, res) =>
+  res.json([{ id: provider.id, ...(await provider.checkAvailability()) }]),
+);
+const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {
+  const address = server.address();
+  if (!address || typeof address === 'string') throw Error('Cannot bind server');
+  origin = 'http://127.0.0.1:' + address.port;
+  console.log(origin + '/#' + ticket);
+});

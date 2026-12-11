@@ -1,0 +1,5 @@
+{
+  "name": "@dfs-learn/server",
+  "private": true,
+  "type": "module"
+}
