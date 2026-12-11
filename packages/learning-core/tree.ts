@@ -80,7 +80,11 @@ export function enqueue(s: Session, nodeId: string, kind: Run['kind'] = 'explain
   s.runs.push(run);
   return run;
 }
-export function finish(s: Session, run: Run, answer: Pick<Revision, 'markdown' | 'sources'>) {
+export function finish(
+  s: Session,
+  run: Run,
+  answer: Pick<Revision, 'markdown' | 'sources' | 'suggestions'>,
+) {
   if (run.state !== 'running') return;
   const n = live(s, run.nodeId);
   const rev = {

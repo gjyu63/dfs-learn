@@ -58,6 +58,8 @@ For real answers, DFS Learn uses Codex CLI `0.157.x`. If you already have that v
 3. Follow another unfamiliar term, or use **Resolve & return** to pick up where you left off. You can also jump to any question in the tree.
 4. Back at the original question, try **Synthesize**. Codex explains it again using what you've resolved along the way. The revision menu keeps the earlier answer available.
 
+Look for **Explore next** under each answer. Codex suggests three questions in the same run that writes the answer. Click one to ask it as a child. If you've already asked it, **Open** takes you back to that branch. Older answers have a **Suggest three follow-ups** button that runs Codex once and leaves the original answer intact.
+
 Opening the app, reading, navigating, and marking progress use no model quota. With Codex, each question, retry, regeneration, or synthesis can consume quota and may incur costs.
 
 ### Explore a codebase

@@ -56,6 +56,12 @@ test('Live browser acceptance with the installed Codex CLI', async ({ page }) =>
     expect(r.modelId).toBe(model);
     const rev = s.revisions.find((a) => a.runId === r.id)!;
     expect(rev.markdown.trim()).toBeTruthy();
+    expect(rev.suggestions).toHaveLength(3);
+    expect(new Set(rev.suggestions).size).toBe(3);
+    await expect(
+      page.getByRole('group', { name: 'Suggested questions' }).getByRole('button'),
+    ).toHaveText(rev.suggestions!);
+    writeFileSync(resolve(folder, testId + '-suggestions.json'), JSON.stringify(rev.suggestions));
     await expect(page.locator('article')).not.toBeEmpty();
     await page
       .locator('.directory')

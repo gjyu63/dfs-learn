@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   providers,
+  suggestionsFor,
   run,
   session,
   type Session,
@@ -14,6 +15,8 @@ import { api } from './api.ts';
 import { Tree, Status } from './Tree.tsx';
 import {
   ArrowRight,
+  ArrowUpRight,
+  CornerDownRight,
   ArrowUp,
   ArrowUpLeft,
   Box,
@@ -108,13 +111,16 @@ function App({
           : undefined;
       if (next?.activeNodeId !== s?.activeNodeId) {
         returnFrom(s?.activeNodeId);
-        choose(undefined);
+        choose(n && n.parentId === next?.activeNodeId ? n.suggestionRevisionId : undefined);
       }
-      if (result.runId) choose(undefined);
+      const target = next?.runs.find((r) => r.id === result.runId)?.suggestionTarget;
+      if (result.runId) choose(target);
       show(next);
       setFolderPath(undefined);
-      draft('');
-      attach(null);
+      if (!target) {
+        draft('');
+        attach(null);
+      }
       ask('');
       configure(false);
       if (next) localStorage.setItem('session', next.id);
@@ -130,6 +136,7 @@ function App({
   const n = live.find((x) => x.id === s?.activeNodeId);
   const latest = s?.runs.findLast((x) => x.nodeId === n?.id);
   const generating = latest?.state === 'running' || latest?.state === 'queued';
+  const retryAnswer = latest && latest.kind !== 'suggest' && latest.state !== 'completed';
   const [progress, update] = useState('');
   useEffect(() => {
     update('');
@@ -157,6 +164,7 @@ function App({
   }, [busy, latest?.id, generating]);
   const history = s?.revisions.filter((a) => a.nodeId === n?.id) || [];
   const answer = history.find((a) => a.id === chosen) || history.at(-1);
+  const questions = s && answer ? suggestionsFor(s, answer) : undefined;
   const anchors = live.filter((x) => x.parentId === n?.id && x.parentAnchor);
   const origin = anchors.find((x) => x.id === returned)?.parentAnchor;
   const { ref, selection } = usePassage(answer, origin);
@@ -425,11 +433,11 @@ function App({
                       <button
                         onClick={() =>
                           change(branch + '/runs', {
-                            kind: latest.state === 'completed' ? 'regenerate' : latest.kind,
+                            kind: retryAnswer ? latest.kind : 'regenerate',
                           })
                         }
                       >
-                        {latest.state === 'completed' ? 'Regenerate' : 'Retry'}
+                        {retryAnswer ? 'Retry' : 'Regenerate'}
                       </button>
                     )}
                   </div>
@@ -492,6 +500,73 @@ function App({
                     answer={answer}
                     ask={(text) => change(branch + '/children', { question: text })}
                   />
+                )}
+                {answer && (
+                  <div className="suggestions" role="group" aria-label="Suggested questions">
+                    {questions ? (
+                      <>
+                        <h3>Explore next</h3>
+                        {questions.map((question) => {
+                          const child = s.nodes.find(
+                            (x) => x.suggestionRevisionId === answer.id && x.question === question,
+                          );
+                          return (
+                            <button
+                              key={question}
+                              title={
+                                child?.deletedAt
+                                  ? 'Restore this branch'
+                                  : child
+                                    ? 'Return to this branch'
+                                    : 'Ask as a follow-up'
+                              }
+                              disabled={busy || generating}
+                              onClick={() => {
+                                if (child?.deletionGroupId)
+                                  return change(
+                                    'deletions/' + child.deletionGroupId + '/restore',
+                                    {},
+                                  );
+                                if (child) return select(child.id);
+                                return change(branch + '/children', {
+                                  question,
+                                  suggestionRevisionId: answer.id,
+                                });
+                              }}
+                            >
+                              {child?.deletedAt ? (
+                                <Undo2 />
+                              ) : child ? (
+                                <CornerDownRight />
+                              ) : (
+                                <ArrowUpRight />
+                              )}
+                              {question}
+                              {child && <small>{child.deletedAt ? 'Restore' : 'Open'}</small>}
+                            </button>
+                          );
+                        })}
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          disabled={busy || generating}
+                          onClick={() =>
+                            change(branch + '/runs', { kind: 'suggest', revisionId: answer.id })
+                          }
+                        >
+                          {generating && latest?.suggestionTarget === answer.id
+                            ? 'Finding questions…'
+                            : 'Suggest three follow-ups'}
+                        </button>
+                        <small>
+                          {s.providerId === 'codex'
+                            ? 'Runs Codex once and keeps this answer unchanged.'
+                            : 'Keeps this answer unchanged.'}
+                        </small>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

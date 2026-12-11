@@ -4,7 +4,19 @@ export const source = z.strictObject({
   startLine: z.int().positive(),
   endLine: z.int().positive(),
 });
+export const suggestions = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(180)
+      .regex(/^[^\r\n]+$/),
+  )
+  .length(3)
+  .refine((items) => new Set(items.map((q) => q.toLowerCase())).size === 3);
 export const answer = z.strictObject({
+  suggestions,
   markdown: z.string().trim().min(1).max(200000),
   sources: z.array(source).max(32),
 });
@@ -31,7 +43,9 @@ const anchor = z.strictObject({
   startOffset: z.int().nonnegative().nullable(),
   endOffset: z.int().nonnegative().nullable(),
 });
-export const child = z.strictObject({ question, anchor: anchor.optional() });
+export const child = z
+  .strictObject({ question, anchor: anchor.optional(), suggestionRevisionId: id.optional() })
+  .refine((data) => !(data.anchor && data.suggestionRevisionId));
 const ref = z.object({ id, revisionId: id.nullable(), understanding: state });
 const manifest = z.object({
   version: z.string(),
@@ -50,6 +64,7 @@ const node = z.object({
   sessionId: id,
   parentId: id.nullable(),
   parentAnchor: anchor.nullish(),
+  suggestionRevisionId: id.optional(),
   position: z.int(),
   question,
   understanding: state,
@@ -59,6 +74,7 @@ const node = z.object({
   ...timestamps,
 });
 export const revision = answer.extend({
+  suggestions: suggestions.optional(), // Answers saved before suggestions were introduced.
   workspaceId: id.nullish(),
   sources: z.array(
     source.extend({
@@ -79,7 +95,9 @@ export const run = z.object({
   modelId: z.string().nullable(),
   workspaceId: id.nullish(),
   contextManifest: manifest.optional(),
-  kind: z.enum(['explain', 'regenerate', 'synthesize']),
+  kind: z.enum(['explain', 'regenerate', 'synthesize', 'suggest']),
+  suggestionTarget: id.optional(),
+  suggestions: suggestions.optional(),
   state: z.enum(['queued', 'running', 'completed', 'cancelled', 'failed', 'interrupted']),
   message: z.string(),
   startedAt: z.string().nullable(),
@@ -113,3 +131,11 @@ export type Session = z.infer<typeof session>;
 export type Question = z.infer<typeof node>;
 export type Run = z.infer<typeof run>;
 export type Revision = z.infer<typeof revision>;
+
+// Legacy answers stay immutable. An explicit suggestions-only run owns their questions.
+export function suggestionsFor(s: Session, revision: Revision) {
+  return (
+    revision.suggestions ??
+    s.runs.find((r) => r.suggestionTarget === revision.id && r.state === 'completed')?.suggestions
+  );
+}

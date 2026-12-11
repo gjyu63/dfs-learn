@@ -1,8 +1,14 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["markdown", "sources"],
+  "required": ["markdown", "sources", "suggestions"],
   "properties": {
+    "suggestions": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "string" }
+    },
     "markdown": { "type": "string" },
     "sources": {
       "type": "array",

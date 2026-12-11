@@ -10,6 +10,9 @@ test('spawn, split UTF-8, redaction, exit and schema gates, cleanup', async () =
   for (const mode of [
     'ok',
     'invalid',
+    'duplicate',
+    'short',
+    'extra',
     'malformed',
     'nonzero',
     'missing',
@@ -21,7 +24,14 @@ test('spawn, split UTF-8, redaction, exit and schema gates, cleanup', async () =
     const events = [];
     const signal = mode === 'hang' ? AbortSignal.timeout(300) : new AbortController().signal;
     for await (const event of provider.generate(
-      { prompt: mode, runId: 'id', workspacePath: null, modelId: null, timeoutMs: 3000 },
+      {
+        prompt: mode,
+        suggestionsOnly: mode === 'extra',
+        runId: 'id',
+        workspacePath: null,
+        modelId: null,
+        timeoutMs: 3000,
+      },
       signal,
     ))
       events.push(event);

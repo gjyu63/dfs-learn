@@ -5,6 +5,7 @@ export interface GenerateRequest {
   workspacePath: string | null;
   modelId: string | null;
   timeoutMs: number;
+  suggestionsOnly?: boolean;
 }
 export type AgentEvent =
   | {
@@ -15,6 +16,11 @@ export type AgentEvent =
   | { type: 'progress'; message: string }
   | { type: 'answer_snapshot'; markdown: string }
   | { type: 'completed'; answer: Answer; usage?: { inputTokens?: number; outputTokens?: number } }
+  | {
+      type: 'suggested';
+      suggestions: string[];
+      usage?: { inputTokens: number; outputTokens: number };
+    }
   | { type: 'failed'; code: string; message: string }
   | { type: 'cancelled' };
 export interface AgentProvider {
@@ -50,11 +56,25 @@ export class Mock implements AgentProvider {
       yield { type: 'failed', code: 'mock', message: 'Sample failure' };
       return;
     }
+    const suggestions =
+      this.count % 2
+        ? [
+            'How does DFS remember where to return?',
+            'Can we trace a search through a small maze?',
+            'What happens if the graph has a cycle?',
+          ]
+        : [
+            'How could I replace recursion with a stack?',
+            'When should I mark a node as visited?',
+            'How much memory does a deep tree need?',
+          ];
     if (signal.aborted) yield { type: 'cancelled' };
+    else if (_request.suggestionsOnly) yield { type: 'suggested', suggestions };
     else
       yield {
         type: 'completed',
         answer: {
+          suggestions,
           markdown:
             step === 'html'
               ? '<script>alert(1)</script>\n\n![no](https://invalid.test/image) [link](javascript:alert(1))'

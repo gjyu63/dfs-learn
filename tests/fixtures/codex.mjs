@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeFileSync, readdirSync } from 'node:fs';
+import { writeFileSync, readdirSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args.includes('--version')) {
   console.log('codex-cli 0.157.0');
@@ -40,15 +40,27 @@ if (mode === 'hang') {
   process.stdout.write(data.subarray(cut));
   if (mode === 'malformed') console.log('{bad');
   if (mode === 'failure') console.log('{"type":"turn.failed","error":{"message":"quota"}}');
+  const schema = JSON.parse(readFileSync(args[args.indexOf('--output-schema') + 1], 'utf8'));
+  if (!schema.required.includes('suggestions')) process.exit(2);
+  const suggestions = [
+    'What is the first step?',
+    'Why does the order matter?',
+    'Can I see an example?',
+  ];
+  if (mode === 'duplicate') suggestions[2] = suggestions[0];
+  if (mode === 'short') suggestions.pop();
   if (mode !== 'missing')
     writeFileSync(
       args[args.indexOf('--output-last-message') + 1],
       mode === 'invalid'
         ? 'oops'
-        : JSON.stringify({
-            markdown: mode === 'oversized' ? 'x'.repeat(210000) : 'Fixture answer',
-            sources: [],
-          }),
+        : !schema.required.includes('markdown')
+          ? JSON.stringify({ suggestions, unexpected: mode === 'extra' ? true : undefined })
+          : JSON.stringify({
+              suggestions,
+              markdown: mode === 'oversized' ? 'x'.repeat(210000) : 'Fixture answer',
+              sources: [],
+            }),
     );
   if (mode !== 'incomplete')
     console.log('{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":5}}');

@@ -45,7 +45,7 @@ export class Manager {
     key: string | undefined,
     path: string,
     input: unknown,
-    prepare: () => { s: c.Session; nodeId: string; kind: c.Run['kind'] },
+    prepare: () => { s: c.Session; nodeId: string; kind: c.Run['kind']; suggestionTarget?: string },
   ) {
     const id = c.id.parse(key);
     const digest = createHash('sha256')
@@ -58,10 +58,14 @@ export class Manager {
           throw new Problem('Request ID already used with different data.', 409);
         return JSON.parse(String(row.result));
       }
-      const { s, nodeId, kind } = prepare();
+      const { s, nodeId, kind, suggestionTarget } = prepare();
       if (s.providerId !== this.provider.id)
         throw new Problem('Start the server with the session provider to generate answers.');
       const run = enqueue(s, nodeId, kind);
+      if (kind === 'suggest') {
+        run.suggestionTarget = suggestionTarget;
+        run.workspaceId = null;
+      }
       const { prompt, manifest } = build(s, run);
       run.contextManifest = manifest;
       const result = { sessionId: s.id, nodeId, runId: run.id };
@@ -73,7 +77,8 @@ export class Manager {
         runId: run.id,
         prompt,
         modelId: s.modelId,
-        workspacePath: this.spaces.get(s.workspaceId),
+        workspacePath: this.spaces.get(run.workspaceId),
+        suggestionsOnly: kind === 'suggest',
         timeoutMs,
       };
       const controller = new AbortController();
@@ -162,13 +167,25 @@ export class Manager {
       }
       if (expired) fail('timeout', 'Generation timed out.');
       else if (signal.aborted) return;
-      else if (terminal?.type === 'completed') {
+      else if (terminal?.type === 'suggested' && req.suggestionsOnly) {
+        const { suggestions, usage } = terminal;
+        change((r) =>
+          Object.assign(r, {
+            suggestions: c.suggestions.parse(suggestions),
+            usage,
+            state: 'completed',
+            message: 'Completed',
+            finishedAt: now(),
+          }),
+        );
+      } else if (terminal?.type === 'completed' && !req.suggestionsOnly) {
         const result = c.answer.parse(terminal.answer),
           usage = terminal.usage;
         change((r, s) => {
           r.usage = usage;
           finish(s, r, {
             markdown: result.markdown,
+            suggestions: result.suggestions,
             sources: result.sources.map((ref) => this.spaces.verify(r.workspaceId, ref)),
           });
         });

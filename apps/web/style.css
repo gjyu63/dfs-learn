@@ -747,3 +747,38 @@ pre code.hljs {
 .pickerActions {
   justify-content: flex-end;
 }
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 24px;
+}
+.suggestions h3 {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.suggestions button {
+  color: #5032aa;
+  border: 1px solid #ded6fb;
+  border-radius: 22px;
+  background: #faf9ff;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.45;
+  padding: 9px 15px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.suggestions button:hover:enabled {
+  background: var(--tint);
+  border-color: #b4a3f6;
+}
+.suggestions button svg {
+  color: var(--accent);
+}

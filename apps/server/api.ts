@@ -61,6 +61,20 @@ export function api(store: Store, manager: Manager) {
         const s = store.get(store.lookup(req.params.id));
         const data = c.child.parse(req.body);
         const n = append(s, req.params.id, data.question);
+        if (data.suggestionRevisionId) {
+          const answer = s.revisions.find(
+            (a) => a.nodeId === n.parentId && a.id === data.suggestionRevisionId,
+          );
+          if (!answer || !c.suggestionsFor(s, answer)?.includes(data.question))
+            throw new Problem('Question does not belong to this answer.');
+          if (
+            s.nodes.some(
+              (x) => x.suggestionRevisionId === answer.id && x.question === data.question,
+            )
+          )
+            throw new Problem('This question already has a branch. Refresh to open it.', 409);
+          n.suggestionRevisionId = answer.id;
+        }
         if (data.anchor) {
           if (
             !s.revisions.some(
@@ -78,6 +92,13 @@ export function api(store: Store, manager: Manager) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
+        if (req.body.kind === 'suggest') {
+          const target = c.id.parse(req.body.revisionId);
+          const answer = s.revisions.find((a) => a.nodeId === req.params.id && a.id === target);
+          if (!answer || c.suggestionsFor(s, answer))
+            throw new Problem('Check the selected answer.');
+          return { s, nodeId: req.params.id, kind: 'suggest', suggestionTarget: target };
+        }
         const kind = z.enum(['regenerate', 'explain', 'synthesize']).parse(req.body.kind);
         return { s, nodeId: req.params.id, kind };
       }),

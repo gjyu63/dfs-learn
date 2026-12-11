@@ -8,7 +8,6 @@ import {
   readFileSync,
   rmSync,
   statSync,
-  copyFileSync,
   accessSync,
   constants,
 } from 'node:fs';
@@ -189,7 +188,14 @@ export class Codex implements AgentProvider {
     try {
       writeFileSync(join(dir, '.dfs-owned'), request.runId, { flag: 'wx' });
       mkdirSync(empty);
-      copyFileSync(resolve(import.meta.dirname, 'answer.schema.json'), schema);
+      const output = JSON.parse(
+        readFileSync(resolve(import.meta.dirname, 'answer.schema.json'), 'utf8'),
+      );
+      if (request.suggestionsOnly) {
+        output.required = ['suggestions'];
+        output.properties = { suggestions: output.properties.suggestions };
+      }
+      writeFileSync(schema, JSON.stringify(output));
       const args = [
         ...flags,
         '--output-schema',
@@ -334,8 +340,10 @@ export class Codex implements AgentProvider {
         return;
       }
       if (statSync(out).size > 1000000) throw Error();
-      const result = answer.parse(JSON.parse(readFileSync(out, 'utf8')));
-      yield { type: 'completed', answer: result, usage };
+      const result = JSON.parse(readFileSync(out, 'utf8'));
+      if (request.suggestionsOnly)
+        yield { type: 'suggested', ...answer.pick({ suggestions: true }).parse(result), usage };
+      else yield { type: 'completed', answer: answer.parse(result), usage };
     } catch {
       yield failure('');
     } finally {

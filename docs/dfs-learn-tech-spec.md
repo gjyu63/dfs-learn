@@ -274,7 +274,7 @@ relative file paths with line ranges; distinguish code facts from inference.
 If evidence is missing, state uncertainty. Return the requested answer format.
 ```
 
-Prefer a Markdown explanation with equations/code examples and explicit source references when appropriate. The model may suggest optional follow-up questions as text, but never mutates the tree. Suggestions must require a user action to become nodes. When synthesizing, answer the original parent question again, explicitly connecting newly understood concepts; avoid simply concatenating child answers.
+Prefer a Markdown explanation with equations/code examples and explicit source references when appropriate. Each answer includes three distinct follow-up questions generated in the same invocation. Store them on the immutable revision and display them as clickable questions. A click creates a child referencing that revision or opens its existing branch. For older revisions, an explicit suggestions-only run can supply the questions without changing the answer. When synthesizing, answer the original parent question again, explicitly connecting newly understood concepts; avoid simply concatenating child answers.
 
 ## 6. Provider abstraction and Codex headless integration
 
@@ -572,7 +572,7 @@ M3 may use a no-workspace example to prove context assembly before workspace imp
 
 ## 13. Deferred work and open design choices
 
-The following are deliberately deferred: real Copilot and Claude adapters, ACP or app-server integration, persistent model-side sessions, token-level streaming guarantees, model-assisted context compression, knowledge DAG deduplication across sessions, automatic follow-up suggestions beyond plain text, semantic mastery evaluation, Markdown import/export beyond any easy optional export, and support for hostile repositories. The provider boundary must make these possible without requiring them now.
+The following are deliberately deferred: real Copilot and Claude adapters, ACP or app-server integration, persistent model-side sessions, token-level streaming guarantees, model-assisted context compression, knowledge DAG deduplication across sessions, semantic mastery evaluation, Markdown import/export beyond any easy optional export, and support for hostile repositories. The provider boundary must make these possible without requiring them now.
 
 Implementation agents may choose equivalent frontend layout libraries, SQLite bindings, schema validators and packaging approaches, provided the acceptance gates remain intact. The project name, 48,000-character context cap, 180-second timeout, one-worker queue and four-invocation default live suite are proposed defaults; expose configuration where appropriate and document changes. The user explicitly selected Codex headless CLI and real-LLM E2E; do not replace either with an SDK, API integration, mock-only test or alternative inference engine without a new decision.
 
