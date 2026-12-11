@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+import { existsSync } from 'node:fs';
+const args = process.argv.slice(2);
+const protections = [
+  '--restricted',
+  '--strict-mcp-config',
+  '--disable-slash-commands',
+  '--no-session-persistence',
+  '--no-chrome',
+];
+const value = (flag) => args[args.indexOf(flag) + 1];
+if (args.includes('--version')) console.log('2.1.311 (Claude Code)');
+else if (args.includes('--help'))
+  console.log(
+    [
+      ...protections,
+      '--json-schema',
+      '--tools',
+      '--allowedTools',
+      '--permission-mode',
+      '--add-dir',
+    ].join(' '),
+  );
+else if (args.includes('auth')) console.log(JSON.stringify({ loggedIn: true, email: 'PRIVATE' }));
+else {
+  if (
+    !args.includes('--print') ||
+    !protections.every((flag) => args.includes(flag)) ||
+    value('--permission-mode') !== 'dontAsk' ||
+    value('--output-format') !== 'json' ||
+    !JSON.parse(value('--settings')).disableAllHooks ||
+    !existsSync('.dfs-owned') ||
+    args.includes('--dangerously-skip-permissions') ||
+    process.env.ANTHROPIC_API_KEY
+  )
+    process.exit(3);
+  if (args.includes('--add-dir')) {
+    if (value('--tools') !== 'Read,Glob,Grep' || value('--allowedTools') !== 'Read,Glob,Grep')
+      process.exit(4);
+  } else if (value('--tools') !== '') process.exit(5);
+  let prompt = '';
+  for await (const chunk of process.stdin) prompt += chunk;
+  if (!prompt) process.exit(6);
+  if (
+    args.includes('--add-dir') &&
+    prompt.includes('Context (JSON)') &&
+    !prompt.endsWith(JSON.stringify(value('--add-dir')))
+  )
+    process.exit(7);
+  if (prompt === 'hang') {
+    process.on('SIGTERM', () => {});
+    setInterval(() => {}, 1000);
+  } else {
+    const schema = JSON.parse(value('--json-schema'));
+    const data = {
+      suggestions: [
+        'Why is this useful?',
+        'How do the steps fit together?',
+        'What changes at the boundary?',
+      ],
+    };
+    if (schema.required.includes('markdown')) {
+      data.markdown = 'Claude fixture ' + (args.includes('--model') ? value('--model') : 'default');
+      data.sources = [];
+    }
+    if (prompt === 'invalid') data.suggestions.pop();
+    if (prompt === 'malformed') console.log('not json');
+    else
+      console.log(
+        JSON.stringify({
+          type: 'result',
+          subtype: 'success',
+          is_error: prompt === 'error',
+          result: 'PRIVATE',
+          structured_output: data,
+          usage: { input_tokens: 13, output_tokens: 9 },
+        }),
+      );
+    if (prompt === 'nonzero') process.exitCode = 1;
+  }
+}

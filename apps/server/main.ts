@@ -2,6 +2,7 @@ import { Tickets, listenForLauncher } from './handoff.ts';
 import { Workspaces } from './workspaces.ts';
 import { recover } from './recovery.ts';
 import { Manager } from './manager.ts';
+import { Claude } from '../../packages/agent-providers/claude.ts';
 import { Codex } from '../../packages/agent-providers/codex.ts';
 import { api, errors } from './api.ts';
 import { Store } from './store.ts';
@@ -17,11 +18,14 @@ const home = resolve(process.env.DFS_LEARN_HOME || resolve(homedir(), '.dfs-lear
 const db = database(home);
 const mode = process.env.DFS_PROVIDER || 'codex';
 if (!['mock', 'codex'].includes(mode)) throw Error('Unknown provider');
-const provider =
+// Mock mode is isolated, so a demo can never accidentally spend model quota.
+const providers =
   mode === 'mock'
-    ? new Mock(process.env.DFS_MOCK_SCRIPT?.split(','))
-    : new Codex(home, process.env.DFS_CODEX_BIN || undefined);
-const available = await provider.checkAvailability();
+    ? [new Mock(process.env.DFS_MOCK_SCRIPT?.split(','))]
+    : [
+        new Codex(home, process.env.DFS_CODEX_BIN || undefined),
+        new Claude(home, process.env.DFS_CLAUDE_BIN || undefined),
+      ];
 const app = express();
 const secret = () => randomBytes(32).toString('hex');
 const tickets = new Tickets(),
@@ -68,10 +72,12 @@ app.use('/api/v1', (req, res, next) => {
     return res.sendStatus(401);
   next();
 });
-app.get('/api/v1/providers', async (_, res) => res.json([{ id: provider.id, ...available }]));
 const store = new Store(db);
 const lease = recover(home, store);
-const manager = new Manager(store, provider, new Workspaces(db, home));
+const manager = new Manager(store, providers, new Workspaces(db, home));
+await manager.checkProviders();
+app.get('/api/v1/providers', (_, res) => res.json(manager.availability));
+app.post('/api/v1/providers/check', async (_, res) => res.json(await manager.checkProviders()));
 app.use('/api/v1', api(store, manager));
 app.use(errors);
 const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {

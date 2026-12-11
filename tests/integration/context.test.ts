@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createSession, append, enqueue, finish } from '../../packages/learning-core/tree.ts';
+import { Claude } from '../../packages/agent-providers/claude.ts';
 import { build } from '../../packages/context-builder/index.ts';
 test('context preserves direct parent, excludes unrelated branches and records clipping', () => {
   const s = createSession({ question: 'objective', providerId: 'mock' });
@@ -24,4 +25,24 @@ test('context preserves direct parent, excludes unrelated branches and records c
   assert.doesNotMatch(prompt, /hidden/);
   assert.deepEqual(manifest.truncated, [s.rootNodeId]);
   assert.throws(() => build(s, r, 5), /budget/);
+});
+
+test('the prompt limit includes Claude workspace instructions before clipping', () => {
+  const s = createSession({
+    question: 'Objective',
+    providerId: 'claude',
+    workspaceId: crypto.randomUUID(),
+  });
+  const parent = enqueue(s, s.rootNodeId);
+  parent.state = 'running';
+  finish(s, parent, { markdown: 'an example '.repeat(1000), sources: [] });
+  const child = enqueue(s, append(s, s.rootNodeId, 'What happens next?').id);
+  const extra = new Claude('/tmp').workspaceInstructions(
+    '/home/projects/' + 'long-directory/'.repeat(40),
+  );
+  const { prompt, manifest } = build(s, child, 3200, extra);
+  assert.ok(prompt.length <= 3200);
+  assert.ok(prompt.endsWith(extra));
+  assert.deepEqual(manifest.truncated, [s.rootNodeId]);
+  assert.throws(() => build(s, child, 3200, extra.repeat(5)), /budget/);
 });

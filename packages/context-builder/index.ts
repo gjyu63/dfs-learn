@@ -4,7 +4,12 @@ import { live, Problem } from '../learning-core/tree.ts';
 const explain = readFileSync(new URL('../../prompts/explain.md', import.meta.url), 'utf8');
 const suggestions = readFileSync(new URL('../../prompts/suggestions.md', import.meta.url), 'utf8');
 const synthesize = readFileSync(new URL('../../prompts/synthesize.md', import.meta.url), 'utf8');
-export function build(s: Session, run: Run, cap = Number(process.env.DFS_PROMPT_LIMIT || 48000)) {
+export function build(
+  s: Session,
+  run: Run,
+  cap = Number(process.env.DFS_PROMPT_LIMIT || 48000),
+  workspaceInstructions = '',
+) {
   const n = live(s, run.nodeId),
     path: Question[] = [];
   for (let p = n.parentId; p;) {
@@ -104,7 +109,8 @@ export function build(s: Session, run: Run, cap = Number(process.env.DFS_PROMPT_
     suggestions +
     (synth ? synthesize : '') +
     '\nContext (JSON)\n' +
-    JSON.stringify(context, (k, v) => (k === 'excerpt' || k === 'previous' ? v?.value : v));
+    JSON.stringify(context, (k, v) => (k === 'excerpt' || k === 'previous' ? v?.value : v)) +
+    workspaceInstructions;
   if (!Number.isInteger(cap) || cap < 1) throw new Problem('Invalid prompt size limit.');
   const marker = ' … [truncated]';
   for (const item of excerpts.sort((a, b) => a.priority - b.priority)) {

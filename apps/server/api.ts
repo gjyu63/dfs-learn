@@ -93,13 +93,17 @@ export function api(store: Store, manager: Manager) {
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
         if (req.body.kind === 'suggest') {
-          const target = c.id.parse(req.body.revisionId);
+          const { revisionId: target } = z
+            .strictObject({ kind: z.literal('suggest'), revisionId: c.id })
+            .parse(req.body);
           const answer = s.revisions.find((a) => a.nodeId === req.params.id && a.id === target);
           if (!answer || c.suggestionsFor(s, answer))
             throw new Problem('Check the selected answer.');
           return { s, nodeId: req.params.id, kind: 'suggest', suggestionTarget: target };
         }
-        const kind = z.enum(['regenerate', 'explain', 'synthesize']).parse(req.body.kind);
+        const { kind } = z
+          .strictObject({ kind: z.enum(['regenerate', 'explain', 'synthesize']) })
+          .parse(req.body);
         return { s, nodeId: req.params.id, kind };
       }),
     ),

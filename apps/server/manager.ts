@@ -38,9 +38,19 @@ export class Manager {
   count = 0;
   constructor(
     readonly store: Store,
-    readonly provider: AgentProvider,
+    readonly providers: AgentProvider[],
     readonly spaces: Workspaces,
   ) {}
+  availability: z.infer<typeof c.providers> = [];
+  async checkProviders() {
+    this.availability = await Promise.all(
+      this.providers.map(async (provider) => ({
+        id: provider.id,
+        ...(await provider.checkAvailability()),
+      })),
+    );
+    return this.availability;
+  }
   submit(
     key: string | undefined,
     path: string,
@@ -59,14 +69,20 @@ export class Manager {
         return JSON.parse(String(row.result));
       }
       const { s, nodeId, kind, suggestionTarget } = prepare();
-      if (s.providerId !== this.provider.id)
-        throw new Problem('Start the server with the session provider to generate answers.');
+      const provider = this.providers.find((p) => p.id === s.providerId);
+      const status = this.availability.find((p) => p.id === s.providerId);
+      if (!provider || !status?.available)
+        throw new Problem(status?.detail || 'This session’s provider is unavailable.', 409);
       const run = enqueue(s, nodeId, kind);
       if (kind === 'suggest') {
         run.suggestionTarget = suggestionTarget;
         run.workspaceId = null;
       }
-      const { prompt, manifest } = build(s, run);
+      const workspacePath = this.spaces.get(run.workspaceId);
+      const instructions = workspacePath
+        ? provider.workspaceInstructions?.(workspacePath)
+        : undefined;
+      const { prompt, manifest } = build(s, run, undefined, instructions);
       run.contextManifest = manifest;
       const result = { sessionId: s.id, nodeId, runId: run.id };
       this.store.save(s);
@@ -77,14 +93,14 @@ export class Manager {
         runId: run.id,
         prompt,
         modelId: s.modelId,
-        workspacePath: this.spaces.get(run.workspaceId),
+        workspacePath,
         suggestionsOnly: kind === 'suggest',
         timeoutMs,
       };
       const controller = new AbortController();
       this.controllers.set(run.id, controller);
       this.tail = this.tail
-        .then(() => this.execute(s.id, req, controller))
+        .then(() => this.execute(provider, s.id, req, controller))
         .catch(() => {
           console.error('Generation could not be recorded.');
         })
@@ -121,7 +137,12 @@ export class Manager {
         this.events.emit(r.id);
       }
   }
-  async execute(sid: string, req: GenerateRequest, controller: AbortController) {
+  async execute(
+    provider: AgentProvider,
+    sid: string,
+    req: GenerateRequest,
+    controller: AbortController,
+  ) {
     const id = req.runId,
       signal = controller.signal;
     if (signal.aborted || !active(this.run(id))) return;
@@ -138,7 +159,7 @@ export class Manager {
         return;
       }
     }
-    if (this.provider.id === 'codex' && ++this.count > maxRuns) {
+    if (provider.id !== 'mock' && ++this.count > maxRuns) {
       fail('limit', 'Configured generation limit reached.');
       return;
     }
@@ -152,7 +173,7 @@ export class Manager {
     }, timeoutMs);
     try {
       let terminal: AgentEvent | undefined;
-      for await (const event of this.provider.generate(req, signal)) {
+      for await (const event of provider.generate(req, signal)) {
         if (signal.aborted) continue;
         if (terminal) throw Error('Unexpected event after completion');
         if (event.type === 'started')

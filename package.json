@@ -18,6 +18,7 @@
     "test:e2e:mock": "playwright test mock.spec.ts",
     "test:e2e:cli": "playwright test cli.spec.ts",
     "test:e2e:desktop": "playwright test desktop.spec.ts",
+    "test:e2e:claude": "playwright test claude-real.spec.ts",
     "test:e2e:live": "playwright test live.spec.ts",
     "dfs-learn": "node packages/cli/dfs-learn.mjs",
     "test:acceptance": "npm run build && npm test && npm run test:e2e:mock && npm run test:e2e:cli && npm run test:e2e:desktop && node tests/acceptance.mjs"

@@ -25,6 +25,7 @@ export type AgentEvent =
   | { type: 'cancelled' };
 export interface AgentProvider {
   readonly id: string;
+  workspaceInstructions?(path: string): string;
   checkAvailability(): Promise<{ available: boolean; detail?: string }>;
   generate(request: GenerateRequest, signal: AbortSignal): AsyncIterable<AgentEvent>;
 }

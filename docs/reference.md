@@ -24,6 +24,14 @@ Finish signing in, then double-click **DFS Learn.command** in Finder or **DFS Le
 
 Run `npm run dfs-learn -- doctor` to check the build, executable, version, flags, and login status without using model quota.
 
+## Use Claude Code
+
+Install the [Claude Code CLI](https://code.claude.com/docs/en/overview) and run `claude auth login` once. Use `claude auth status` to check the CLI login. The app uses your local sign-in. It never asks for credentials in the learning interface.
+
+In **New session**, choose **Claude**. If the app was already running during login, click **Check again**. If you changed your PATH, restart the server. DFS Learn looks for `claude` or `claude.exe` on PATH and in your home folder's `.local/bin` directory. You can also set `DFS_CLAUDE_BIN` to the absolute path of a trusted executable.
+
+The adapter checks for [restricted mode](https://code.claude.com/docs/en/cli-reference) and [structured output](https://code.claude.com/docs/en/headless). It starts in a temporary directory, disables session persistence, hooks and slash commands, and uses strict MCP configuration. Only a session with an approved workspace enables the Read, Glob and Grep tools. The app validates citations against that workspace.
+
 ## Try the demo
 
 The demo opens a separate library in `.dfs-learn-demo` in your home folder. It uses a fixed answer for every question. Run the first command to start it and the second when you're finished.
@@ -69,7 +77,7 @@ Keep launch links private. Each works once and expires after ten minutes. The se
 
 ## Launch from a coding agent
 
-Install the launcher on your PATH first. A shell-capable agent running on the same machine can then use the [DFS Learn skill](../skills/dfs-learn/SKILL.md) to open a question in your browser. You approve the workspace and start generation there. Codex CLI supplies explanations regardless of which agent opened the app.
+Install the launcher on your PATH first. A shell-capable agent running on the same machine can then use the [DFS Learn skill](../skills/dfs-learn/SKILL.md) to open a question in your browser. You approve the workspace and start generation there. You choose the provider in the browser, regardless of which agent opened the app.
 
 For a personal installation, run these commands from the DFS Learn checkout.
 
@@ -82,16 +90,17 @@ For a project installation, copy the folder to `.agents/skills/dfs-learn` or Cop
 
 ## Settings and troubleshooting
 
-Use **Preferences** before starting a session to choose a model or answer language. Use **Session settings** to rename a session, change its workspace, model, or language, or delete the whole session. Deleting a branch has an undo action. Deleting a session is permanent.
+Each new session defaults to **Codex**. Choose **Claude** before clicking **Start learning** to use Claude instead. All branches, retries and revisions use the saved provider. Start a new session to switch providers. Use **Preferences** before starting a session to choose a model or answer language. Use **Session settings** to rename a session, change its workspace, model, or language, or delete the whole session. Deleting a branch has an undo action. Deleting a session is permanent.
 
-| Environment variable | Default         | Purpose                                                                      |
-| -------------------- | --------------- | ---------------------------------------------------------------------------- |
-| `DFS_LEARN_HOME`     | `~/.dfs-learn`  | Private SQLite data and server state                                         |
-| `DFS_PROVIDER`       | `codex`         | Use `mock` for fixed sample answers                                          |
-| `DFS_NO_BROWSER`     | unset           | Set to `1` to print the private link without opening a browser               |
-| `DFS_CODEX_BIN`      | `codex` on PATH | Absolute path to a trusted local executable                                  |
-| `DFS_TIMEOUT_MS`     | `180000`        | Maximum generation time in milliseconds                                      |
-| `DFS_PROMPT_LIMIT`   | `48000`         | Character budget for the assembled prompt. Older excerpts are clipped first. |
+| Environment variable | Default          | Purpose                                                                      |
+| -------------------- | ---------------- | ---------------------------------------------------------------------------- |
+| `DFS_LEARN_HOME`     | `~/.dfs-learn`   | Private SQLite data and server state                                         |
+| `DFS_PROVIDER`       | `codex`          | Normal mode offers both real providers. Use `mock` for demo answers only.    |
+| `DFS_NO_BROWSER`     | unset            | Set to `1` to print the private link without opening a browser               |
+| `DFS_CLAUDE_BIN`     | `claude` on PATH | Absolute path to Claude Code                                                 |
+| `DFS_CODEX_BIN`      | `codex` on PATH  | Absolute path to a trusted local executable                                  |
+| `DFS_TIMEOUT_MS`     | `180000`         | Maximum generation time in milliseconds                                      |
+| `DFS_PROMPT_LIMIT`   | `48000`          | Character budget for the assembled prompt. Older excerpts are clipped first. |
 
 - **Browser didn't open?** Use the printed link. Double-click the launcher again for a fresh one.
 - **Installed Codex after opening DFS Learn?** If **Start learning** stays disabled after setup, run `npm run dfs-learn -- stop` from the project folder and double-click the launcher again. This lets the server pick up your new installation.
@@ -127,7 +136,9 @@ Browser tests default to installed Google Chrome. To use bundled Chromium, run `
 
 ### Live acceptance
 
-Live tests consume Codex quota. They resolve the installed CLI from PATH, use one worker, and make no automatic retries. Set `DFS_LEARN_TEST_MODEL` for a specific available model. One CLI invocation can involve multiple model requests.
+To check Claude with two real launches against a temporary repository and a follow-up, use `DFS_LEARN_CLAUDE_LIVE=1 npm run test:e2e:claude` on macOS or Linux. This uses your signed-in Claude Code account and may incur costs.
+
+The Codex acceptance tests consume Codex quota. They resolve the installed CLI from PATH, use one worker, and make no automatic retries. Set `DFS_LEARN_TEST_MODEL` for a specific available model. One CLI invocation can involve multiple model requests.
 
 Choose one command depending on the scope you want. The full acceptance command rebuilds and runs all deterministic checks before the live suite.
 
@@ -148,4 +159,4 @@ Keep the ignored `artifacts/` directory private. Live evidence includes screensh
 
 ## Adding a provider
 
-Implement [AgentProvider](../packages/agent-providers/index.ts) and register it in [server startup](../apps/server/main.ts), the [launcher](../packages/cli/dfs-learn.mjs), and [launch settings](../apps/server/handoff.ts). Update the browser's provider label. Translate provider output into normalized events and validate final answers with the [shared schema](../packages/contracts/index.ts). Keep provider-specific logic out of learning-core. Test cancellation, size limits, missing terminal events, and browser delivery.
+Implement [AgentProvider](../packages/agent-providers/index.ts) and register it in [server startup](../apps/server/main.ts) and the [session contract](../packages/contracts/index.ts). Update the browser's provider label. Translate provider output into normalized events and validate final answers with the [shared schema](../packages/contracts/index.ts). Keep provider-specific logic out of learning-core. Test cancellation, size limits, missing terminal events, and browser delivery.

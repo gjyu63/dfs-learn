@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { rmSync } from 'node:fs';
+import { rmSync, symlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { serve, temp } from './server.ts';
 import { snapshot, create } from './helpers.ts';
@@ -34,6 +34,7 @@ test('doctor and preconfigured Codex launch use no generation before confirmatio
         DFS_CODEX_BIN: resolve('tests/fixtures/codex.mjs'),
         DFS_LEARN_HOME: home,
         DFS_PROVIDER: 'codex',
+        DFS_CLAUDE_BIN: resolve(home, 'no-claude'),
       },
       encoding: 'utf8',
       timeout: 10000,
@@ -95,5 +96,116 @@ test('Older answers can request three questions without rewriting the answer', a
   } finally {
     await app.stop();
     rmSync(home, { recursive: true });
+  }
+});
+
+test('Choose a provider once, preserve it across sessions, and reject overrides', async ({
+  page,
+}) => {
+  const home = temp(),
+    project = temp();
+  const config = {
+    DFS_PROVIDER: 'codex',
+    DFS_CODEX_BIN: resolve('tests/fixtures/codex.mjs'),
+    DFS_CLAUDE_BIN: resolve('tests/fixtures/claude.mjs'),
+  };
+  let app = await serve(home, config);
+  const picker = page.getByRole('radiogroup', { name: 'Model provider' });
+  const claude = picker.getByRole('radio', { name: 'Claude' });
+  const codex = picker.getByRole('radio', { name: 'Codex' });
+  try {
+    await page.goto(app.url);
+    await expect(codex).toBeChecked();
+    await page.getByText('Preferences', { exact: true }).click();
+    const model = page.getByLabel('Model', { exact: true });
+    await model.fill('codex-model');
+    await claude.check();
+    await expect(model).toHaveValue('');
+    await model.fill('sonnet');
+    await page.getByLabel('Workspace path').fill(project);
+    page.once('dialog', (d) => d.accept());
+    await create(page, 'Claude lesson');
+    await expect(page.locator('article')).toHaveText('Claude fixture sonnet');
+    const s = await snapshot(page);
+    expect(s.providerId).toBe('claude');
+    expect(s.workspaceId).toBeTruthy();
+    expect(s.runs[0].usage?.outputTokens).toBe(9);
+    await page.getByTitle('Session settings').click();
+    await expect(picker).toHaveCount(0);
+    await expect(page.locator('.lockedProvider')).toContainText('Claude');
+    await page.getByTitle('Session settings').click();
+    const url = new URL(app.url);
+    const override = (route: string, method: string, data: object) =>
+      page.request.fetch(url.origin + '/api/v1/' + route, {
+        method,
+        headers: { Origin: url.origin, 'Idempotency-Key': crypto.randomUUID() },
+        data: { ...data, providerId: 'codex' },
+      });
+    expect((await override('sessions/' + s.id, 'PATCH', { title: 'wrong' })).status()).toBe(400);
+    expect(
+      (await override('nodes/' + s.rootNodeId + '/runs', 'POST', { kind: 'regenerate' })).status(),
+    ).toBe(400);
+    expect(
+      (
+        await override('nodes/' + s.rootNodeId + '/children', 'POST', { question: 'override' })
+      ).status(),
+    ).toBe(400);
+    await page.locator('.suggestions button').first().click();
+    await expect(page.locator('.article h1')).toHaveText('Why is this useful?');
+    await expect(page.locator('article')).toHaveText('Claude fixture sonnet');
+    await page.getByText('New session', { exact: true }).click();
+    await expect(codex).toBeChecked();
+    await create(page, 'Codex lesson');
+    await expect(page.locator('article')).toHaveText('Fixture answer');
+    expect((await snapshot(page)).providerId).toBe('codex');
+    await app.stop();
+    app = await serve(home, config);
+    await page.goto(app.url);
+    await page.getByLabel('Open session').selectOption(s.id);
+    await expect(page.locator('.provider')).toContainText('Claude');
+    await page.getByText('Synthesize', { exact: true }).click();
+    await expect(page.getByLabel('Answer revision').locator('option')).toHaveCount(2);
+    expect((await snapshot(page)).runs.map((r) => r.providerId)).toEqual([
+      'claude',
+      'claude',
+      'claude',
+    ]);
+  } finally {
+    await app.stop();
+    rmSync(project, { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('Unavailable Claude never falls back to Codex and can be checked again', async ({ page }) => {
+  const home = temp();
+  const path = resolve(home, 'claude');
+  const app = await serve(home, {
+    DFS_PROVIDER: 'codex',
+    DFS_CODEX_BIN: resolve('tests/fixtures/codex.mjs'),
+    DFS_CLAUDE_BIN: path,
+  });
+  try {
+    await page.goto(app.url);
+    await page.getByRole('radio', { name: 'Claude' }).check();
+    await page.getByLabel('Root question').fill('Keep this question');
+    const start = page.getByRole('button', { name: 'Start learning' });
+    await expect(start).toBeDisabled();
+    const origin = new URL(app.url).origin;
+    const res = await page.request.post(origin + '/api/v1/sessions', {
+      headers: { Origin: origin, 'Idempotency-Key': crypto.randomUUID() },
+      data: { providerId: 'claude', question: 'Do not fall back' },
+    });
+    expect(res.status()).toBe(409);
+    expect(await (await page.request.get(origin + '/api/v1/sessions')).json()).toEqual([]);
+    symlinkSync(resolve('tests/fixtures/claude.mjs'), path);
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect(page.locator('article')).toHaveText('Claude fixture default');
+    expect((await snapshot(page)).providerId).toBe('claude');
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true, force: true });
   }
 });

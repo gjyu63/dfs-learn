@@ -24,6 +24,7 @@ import {
   ChevronRight,
   FolderOpen,
   GitFork,
+  LockKeyhole,
   Plus,
   Trash2,
   Undo2,
@@ -40,13 +41,16 @@ import './style.css';
 const root = createRoot(document.getElementById('root')!);
 type Summary = { id: string; title: string };
 type Provider = { id: string; available: boolean; detail?: string };
+function providerName(id: string) {
+  return id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'Mock provider';
+}
 function App({
-  provider,
+  initialProviders,
   initial,
   pending,
   list,
 }: {
-  provider: Provider;
+  initialProviders: Provider[];
   initial?: Session;
   pending?: { workspace?: string; question?: string };
   list: Summary[];
@@ -54,6 +58,24 @@ function App({
   const [folderPath, setFolderPath] = useState(pending?.workspace);
   const [s, show] = useState(initial),
     [sessions, setSessions] = useState(list);
+  const [options, setOptions] = useState(initialProviders);
+  const [selected, setSelected] = useState(initialProviders[0].id);
+  const provider = options.find((p) => p.id === (s?.providerId ?? selected)) ?? {
+    id: s?.providerId ?? selected,
+    available: false,
+    detail: 'The saved provider is unavailable in this server mode.',
+  };
+  const [checking, setChecking] = useState(false);
+  async function checkProviders() {
+    setChecking(true);
+    try {
+      setOptions(providers.parse(await api('providers/check', {})));
+    } catch (error) {
+      warn((error as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
   const [busy, lock] = useState(false),
     [error, warn] = useState('');
   const [question, ask] = useState(pending?.question || ''),
@@ -88,7 +110,9 @@ function App({
             const check = await api('workspaces', { path: raw, approved: false });
             if (
               !confirm(
-                'Approve this trusted folder for read-only learning?\n\n' +
+                'Approve this trusted folder for read-only learning with ' +
+                  providerName(provider.id) +
+                  '?\n\n' +
                   check.canonicalPath +
                   '\n\nSource excerpts may be sent to the model service. Read access is not limited to this folder. Use only reviewed repositories and local configurations.',
               )
@@ -116,6 +140,7 @@ function App({
       const target = next?.runs.find((r) => r.id === result.runId)?.suggestionTarget;
       if (result.runId) choose(target);
       show(next);
+      if (!next) setSelected(options[0].id);
       setFolderPath(undefined);
       if (!target) {
         draft('');
@@ -229,14 +254,18 @@ function App({
           </button>
         )}
         <span className="provider">
-          {(s?.providerId || provider.id) === 'mock' ? 'Mock provider' : 'Codex CLI'} ·{' '}
-          {s?.modelId || 'default'}
+          {s && (
+            <>
+              {providerName(s.providerId)} · {s.modelId || 'default'}
+            </>
+          )}
         </span>
         <button
           className="outline"
           disabled={busy}
           onClick={() => {
             show(undefined);
+            setSelected(options[0].id);
             setFolderPath(undefined);
             configure(false);
             warn('');
@@ -251,6 +280,14 @@ function App({
         <div role="alert">
           {error}
           <button onClick={() => warn('')}>Dismiss</button>
+        </div>
+      )}
+      {!provider.available && (
+        <div role="alert">
+          {providerName(provider.id)} · {provider.detail}
+          <button disabled={checking} onClick={checkProviders}>
+            {checking ? 'Checking…' : 'Check again'}
+          </button>
         </div>
       )}
       {settings && s && (
@@ -275,6 +312,10 @@ function App({
             Title
             <input required name="title" defaultValue={s.title} />
           </label>
+          <span className="lockedProvider">
+            <LockKeyhole size={14} />
+            {providerName(s.providerId)} · Fixed for this session
+          </span>
           <label>
             Model
             <input name="model" defaultValue={s.modelId || ''} />
@@ -339,13 +380,41 @@ function App({
                 onChange={setFolderPath}
                 recent={workspaces}
               />
+              {options.length > 1 && (
+                <div className="providerRow">
+                  <div className="providerPicker" role="radiogroup" aria-label="Model provider">
+                    {options.map((item) => (
+                      <label key={item.id}>
+                        <input
+                          type="radio"
+                          name="provider"
+                          value={item.id}
+                          checked={selected === item.id}
+                          disabled={busy}
+                          onChange={() => setSelected(item.id)}
+                        />
+                        <span>{providerName(item.id)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <small>
+                    <LockKeyhole size={13} />
+                    Fixed after you start
+                  </small>
+                </div>
+              )}
               <div className="row">
                 <details>
                   <summary>
                     <Settings2 />
                     Preferences
                   </summary>
-                  <input name="model" aria-label="Model" placeholder="Default model" />
+                  <input
+                    key={selected}
+                    name="model"
+                    aria-label="Model"
+                    placeholder="Default model"
+                  />
                   <input name="language" aria-label="Language" placeholder="Answer language" />
                 </details>
                 <button
@@ -368,11 +437,12 @@ function App({
                 </button>
               ))}
             </div>
-            {!provider.available && <p role="alert">{provider.detail}</p>}
             <small>
               {provider.id === 'mock'
                 ? 'Mock mode uses a sample explanation for every question.'
-                : 'Starting a session uses your Codex account and may incur costs.'}
+                : 'Starting a session uses your ' +
+                  providerName(provider.id) +
+                  ' account and may incur costs.'}
             </small>
           </div>
         </main>
@@ -560,9 +630,11 @@ function App({
                             : 'Suggest three follow-ups'}
                         </button>
                         <small>
-                          {s.providerId === 'codex'
-                            ? 'Runs Codex once and keeps this answer unchanged.'
-                            : 'Keeps this answer unchanged.'}
+                          {s.providerId === 'mock'
+                            ? 'Keeps this answer unchanged.'
+                            : 'Runs ' +
+                              providerName(s.providerId) +
+                              ' once and keeps this answer unchanged.'}
                         </small>
                       </>
                     )}
@@ -660,13 +732,13 @@ async function start() {
   history.replaceState(null, '', location.pathname);
   const config = ticket ? (await api('login', { ticket })).config : undefined;
   const pending = config?.workspace || config?.question ? config : undefined;
-  const [provider] = providers.parse(await api('providers'));
+  const initialProviders = providers.parse(await api('providers'));
   const list: Summary[] = await api('sessions');
   const last = list.find((x) => x.id === localStorage.getItem('session')) || list[0];
   if (last) localStorage.setItem('session', last.id);
   root.render(
     <App
-      provider={provider}
+      initialProviders={initialProviders}
       list={list}
       pending={pending}
       initial={!pending && last ? session.parse(await api('sessions/' + last.id)) : undefined}

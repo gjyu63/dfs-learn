@@ -14,8 +14,7 @@ Unlike a Socratic tutor, the system answers directly rather than requiring the l
 
 - The primary interaction surface is a local browser application. All learning actions occur there after launch.
 - The learning application, not the LLM, owns the tree, progress, navigation, persistence, and context assembly.
-- **Codex headless CLI (`codex exec`) is the only real LLM provider required in the MVP.** A mock provider is also required for development and deterministic tests.
-- Other headless coding agents, including GitHub Copilot CLI and Claude Code, are future providers. The MVP must define a provider-neutral boundary, but must not implement those integrations or ACP solely for anticipated needs.
+- Choose Codex (default) or Claude Code in the browser when creating a session. Persist the provider ID for the whole tree. A later request cannot switch it. Mock mode runs separately for development and deterministic tests.
 - A portable Agent Skill and launcher CLI allow a coding agent, especially GitHub Copilot, to start a browser learning session. The agent invoking the skill and the agent generating explanations are independent: Copilot can launch a session backed by Codex.
 - The learner may optionally set a local folder as repository context. The coding agent reads and investigates that workspace; learning must not modify source code.
 - **Real-LLM browser E2E testing is mandatory**, in addition to deterministic mock E2E testing. A mock-only demonstration does not satisfy MVP acceptance.
@@ -97,6 +96,8 @@ flowchart TD
     CB --> RM[Generation run manager]
     RM --> Port[AgentProvider interface]
     Port --> Codex[Codex exec adapter]
+    Port --> Claude[Claude Code adapter]
+    Claude --> Workspace
     Port --> Mock[Mock adapter]
     Codex --> Workspace[Optional local workspace]
     Codex --> Model[Configured Codex model and authentication]
@@ -337,11 +338,15 @@ Use existing local Codex authentication by default. Do not request, copy, log, o
 - Never parse arbitrary Markdown commands as tree operations. Optional future adapters may supply final structured answers via native schema support or another reliable parsing mechanism.
 - Cancel through AbortSignal, terminate the process group where supported, and escalate after a grace period. Drain/close pipes and clean temp files. A timeout (default 180 seconds, configurable) or cancellation must not leave orphan processes or commit late output. Report rate limits, login failures and executable errors with useful messages; no automatic paid retries.
 
-### 6.4 Mock and extension strategy
+### 6.4 Claude Code
+
+Run the signed-in Claude Code CLI with `--print`, `--restricted`, `--strict-mcp-config`, `--permission-mode dontAsk`, `--no-session-persistence` and the same answer schema. Use a fresh temporary working directory. Only add an approved repository with read and search tools. Validate structured output and expose normalized events only. A provider failure must never trigger a fallback to another account.
+
+### 6.5 Mock and extension strategy
 
 The mock provider implements exactly the same interface and can deterministically emit progress, snapshots, completion, errors, delays and cancellation. It must support controllable responses for deep branches and repository references. A separate fake Codex executable should exercise real process spawning and JSONL parsing without network access. These are different testing layers.
 
-Future Copilot/Claude/ACP adapters may be added behind `AgentProvider`. Do not build adapter-specific branches into UI or context code. Do not implement ACP in this milestone merely to support hypothetical providers.
+Future Copilot/ACP adapters may be added behind `AgentProvider`. Do not build adapter-specific branches into UI or context code. Do not implement ACP in this milestone merely to support hypothetical providers.
 
 ## 7. Workspace context and safety boundary
 
@@ -572,7 +577,7 @@ M3 may use a no-workspace example to prove context assembly before workspace imp
 
 ## 13. Deferred work and open design choices
 
-The following are deliberately deferred: real Copilot and Claude adapters, ACP or app-server integration, persistent model-side sessions, token-level streaming guarantees, model-assisted context compression, knowledge DAG deduplication across sessions, semantic mastery evaluation, Markdown import/export beyond any easy optional export, and support for hostile repositories. The provider boundary must make these possible without requiring them now.
+The following are deliberately deferred: a real Copilot adapter, ACP or app-server integration, persistent model-side sessions, token-level streaming guarantees, model-assisted context compression, knowledge DAG deduplication across sessions, semantic mastery evaluation, Markdown import/export beyond any easy optional export, and support for hostile repositories. The provider boundary must make these possible without requiring them now.
 
 Implementation agents may choose equivalent frontend layout libraries, SQLite bindings, schema validators and packaging approaches, provided the acceptance gates remain intact. The project name, 48,000-character context cap, 180-second timeout, one-worker queue and four-invocation default live suite are proposed defaults; expose configuration where appropriate and document changes. The user explicitly selected Codex headless CLI and real-LLM E2E; do not replace either with an SDK, API integration, mock-only test or alternative inference engine without a new decision.
 

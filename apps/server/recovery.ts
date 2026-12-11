@@ -18,7 +18,7 @@ export function recover(home: string, store: Store) {
         try {
           process.kill(process.platform === 'win32' ? r.process.pid : -r.process.pid, 0);
           throw Error(
-            'Previous Codex worker is still running. Wait for it to exit before restarting.',
+            'Previous model process is still running. Wait for it to exit before restarting.',
           );
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e;
@@ -39,7 +39,10 @@ export function recover(home: string, store: Store) {
       });
   }
   for (const name of readdirSync(home))
-    if (/^dfs-codex-run-[a-zA-Z0-9]{6}$/.test(name) && existsSync(join(home, name, '.dfs-owned')))
+    if (
+      /^dfs-(codex|claude)-run-[a-zA-Z0-9]{6}$/.test(name) &&
+      existsSync(join(home, name, '.dfs-owned'))
+    )
       rmSync(join(home, name), { force: true, recursive: true });
   return lock;
 }

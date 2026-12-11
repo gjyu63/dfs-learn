@@ -1,4 +1,5 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { cliEnv, outputSchema, startCli, windows } from './cli-process.ts';
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdtempSync,
@@ -11,7 +12,7 @@ import {
   accessSync,
   constants,
 } from 'node:fs';
-import { basename, dirname, join, delimiter, resolve, isAbsolute } from 'node:path';
+import { basename, dirname, join, delimiter, isAbsolute } from 'node:path';
 import { tmpdir } from 'node:os';
 import { answer } from '../contracts/index.ts';
 import type { AgentProvider, GenerateRequest, AgentEvent } from './index.ts';
@@ -40,34 +41,6 @@ const flags = [
   '-c',
   'mcp_servers={}',
 ];
-const windows = process.platform === 'win32';
-const env = () =>
-  Object.fromEntries([
-    ['PATH', (process.env.PATH || '').split(delimiter).filter(isAbsolute).join(delimiter)],
-    ...[
-      'HOME',
-      'TMPDIR',
-      'LANG',
-      'USER',
-      'CODEX_HOME',
-      'SSL_CERT_FILE',
-      ...(windows
-        ? [
-            'SystemRoot',
-            'USERPROFILE',
-            'APPDATA',
-            'LOCALAPPDATA',
-            'TEMP',
-            'TMP',
-            'USERNAME',
-            'COMSPEC',
-            'PATHEXT',
-            'ProgramFiles',
-            'ProgramData',
-          ]
-        : []),
-    ].flatMap((key) => (process.env[key] ? [[key, process.env[key]!]] : [])),
-  ]);
 // npm on Windows puts a .cmd shim on PATH. Resolve its native binary
 // instead of interpreting a shell script or passing model arguments to cmd.
 function windowsExecutables(dir: string) {
@@ -116,7 +89,7 @@ export function diagnose(candidate = executable()) {
   }
   function check(args: string[], message: string) {
     const result = spawnSync(file, args, {
-      env: env(),
+      env: cliEnv('codex'),
       encoding: 'utf8',
       timeout: 5000,
       windowsHide: true,
@@ -188,14 +161,7 @@ export class Codex implements AgentProvider {
     try {
       writeFileSync(join(dir, '.dfs-owned'), request.runId, { flag: 'wx' });
       mkdirSync(empty);
-      const output = JSON.parse(
-        readFileSync(resolve(import.meta.dirname, 'answer.schema.json'), 'utf8'),
-      );
-      if (request.suggestionsOnly) {
-        output.required = ['suggestions'];
-        output.properties = { suggestions: output.properties.suggestions };
-      }
-      writeFileSync(schema, JSON.stringify(output));
+      writeFileSync(schema, outputSchema(request.suggestionsOnly));
       const args = [
         ...flags,
         '--output-schema',
@@ -205,29 +171,17 @@ export class Codex implements AgentProvider {
         ...(request.modelId ? ['--model', request.modelId] : []),
         '-',
       ];
-      const proc = spawn(this.info!.file, args, {
-        cwd: request.workspacePath || empty,
-        env: env(),
-        shell: false,
-        detached: !windows,
-        windowsHide: true,
-        stdio: 'pipe',
-      });
-      let diagnostic = '',
-        size = 0,
-        buffer = '',
-        failed = false,
-        done = false,
-        stopping = false;
-      let usage: { inputTokens: number; outputTokens: number } | undefined;
-      const exit = new Promise<number | null>((resolve) => {
-        proc.once('error', () => {
-          failed = true;
-        });
-        proc.once('close', resolve);
-      });
+      const command = startCli(
+        this.info!.file,
+        args,
+        request.workspacePath || empty,
+        cliEnv('codex'),
+        request.prompt,
+        signal,
+      );
+      const { proc, stop } = command;
       if (proc.pid === undefined) {
-        await exit;
+        await command.finish();
         yield {
           type: 'failed',
           code: 'unavailable',
@@ -235,38 +189,12 @@ export class Codex implements AgentProvider {
         };
         return;
       }
-      const kill = (sig: NodeJS.Signals) => {
-        if (!proc.pid) return;
-        if (windows) {
-          if (proc.exitCode !== null || proc.signalCode !== null) return;
-          const result = spawnSync(
-            join(process.env.SystemRoot!, 'System32', 'taskkill.exe'),
-            ['/PID', String(proc.pid), '/T', '/F'],
-            { windowsHide: true, timeout: 3000, stdio: 'ignore' },
-          );
-          if (result.status !== 0) proc.kill();
-        } else {
-          try {
-            process.kill(-proc.pid, sig);
-          } catch {}
-        }
-      };
-      let timer: NodeJS.Timeout | undefined;
-      const stop = () => {
-        if (stopping) return;
-        stopping = true;
-        kill('SIGTERM');
-        timer = setTimeout(() => kill('SIGKILL'), 500);
-      };
-      signal.addEventListener('abort', stop, { once: true });
-      proc.stderr.setEncoding('utf8').on('data', (s) => {
-        diagnostic = (diagnostic + s).slice(-4096);
-      });
-      proc.stdin.on('error', () => {
-        failed = true;
-      });
-      proc.stdin.end(request.prompt);
-      proc.stdout.setEncoding('utf8');
+      let diagnostic = '',
+        size = 0,
+        buffer = '',
+        failed = false,
+        done = false;
+      let usage: { inputTokens: number; outputTokens: number } | undefined;
       try {
         yield {
           type: 'started',
@@ -325,18 +253,14 @@ export class Codex implements AgentProvider {
         failed = true;
         stop();
       } finally {
-        const code = await exit;
-        signal.removeEventListener('abort', stop);
-        if (timer) clearTimeout(timer);
-        if (stopping) kill('SIGKILL');
-        if (code !== 0) failed = true;
+        if (!(await command.finish())) failed = true;
       }
       if (signal.aborted) {
         yield { type: 'cancelled' };
         return;
       }
       if (failed || !done) {
-        yield failure(diagnostic);
+        yield failure(diagnostic || command.diagnostic());
         return;
       }
       if (statSync(out).size > 1000000) throw Error();
