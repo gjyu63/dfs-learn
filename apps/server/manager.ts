@@ -1,0 +1,182 @@
+import { EventEmitter } from 'node:events';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import * as c from '../../packages/contracts/index.ts';
+import {
+  active,
+  enqueue,
+  finish,
+  live,
+  now,
+  Problem,
+  required,
+} from '../../packages/learning-core/tree.ts';
+import { transaction } from '../../packages/learning-core/db.ts';
+import type {
+  AgentEvent,
+  AgentProvider,
+  GenerateRequest,
+} from '../../packages/agent-providers/index.ts';
+import type { Store } from './store.ts';
+const instructions = readFileSync(new URL('../../prompts/explain.md', import.meta.url), 'utf8');
+const timeoutMs = z.coerce
+  .number()
+  .int()
+  .min(100)
+  .max(3600000)
+  .parse(process.env.DFS_TIMEOUT_MS || 180000);
+const maxRuns = z.coerce
+  .number()
+  .int()
+  .nonnegative()
+  .parse(process.env.DFS_LEARN_MAX_LIVE_RUNS ?? Number.MAX_SAFE_INTEGER);
+export class Manager {
+  events = new EventEmitter();
+  controllers = new Map<string, AbortController>();
+  tail = Promise.resolve();
+  count = 0;
+  constructor(
+    readonly store: Store,
+    readonly provider: AgentProvider,
+  ) {}
+  submit(
+    key: string | undefined,
+    path: string,
+    input: unknown,
+    prepare: () => { s: c.Session; nodeId: string; kind: c.Run['kind'] },
+  ) {
+    const id = c.id.parse(key);
+    const digest = createHash('sha256')
+      .update(JSON.stringify([path, input]))
+      .digest('hex');
+    return transaction(this.store.db, () => {
+      const row = this.store.db.prepare('SELECT digest,result FROM requests WHERE id=?').get(id);
+      if (row) {
+        if (row.digest !== digest)
+          throw new Problem('Request ID already used with different data.', 409);
+        return JSON.parse(String(row.result));
+      }
+      const { s, nodeId, kind } = prepare();
+      if (s.providerId !== this.provider.id)
+        throw new Problem('Start the server with the session provider to generate answers.');
+      const run = enqueue(s, nodeId, kind);
+      const prompt =
+        instructions +
+        '\nLanguage: ' +
+        (s.language || 'match the question') +
+        '\nCurrent question: ' +
+        live(s, nodeId).question;
+      const result = { sessionId: s.id, nodeId, runId: run.id };
+      this.store.save(s);
+      this.store.db
+        .prepare('INSERT INTO requests VALUES(?,?,?)')
+        .run(id, digest, JSON.stringify(result));
+      const req = { runId: run.id, prompt, modelId: s.modelId, workspacePath: null, timeoutMs };
+      const controller = new AbortController();
+      this.controllers.set(run.id, controller);
+      this.tail = this.tail
+        .then(() => this.execute(s.id, req, controller))
+        .catch(() => {
+          console.error('Generation could not be recorded.');
+        })
+        .finally(() => {
+          this.controllers.delete(run.id);
+        });
+      return result;
+    });
+  }
+  run(id: string) {
+    const s = this.store.get(this.store.lookup(id, 'runs'));
+    return required(s.runs.find((r) => r.id === id));
+  }
+  update(sid: string, id: string, edit: (r: c.Run, s: c.Session) => void) {
+    const result = this.store.edit(sid, (s) => {
+      const r = required(s.runs.find((x) => x.id === id));
+      if (active(r)) edit(r, s);
+    });
+    this.events.emit(id);
+    return result;
+  }
+  cancel(id: string) {
+    const run = this.run(id);
+    const s = this.update(run.sessionId, id, (r) =>
+      Object.assign(r, { state: 'cancelled', message: 'Cancelled', finishedAt: now() }),
+    );
+    this.controllers.get(id)?.abort();
+    return s;
+  }
+  deleted(s: c.Session, all = false) {
+    for (const r of s.runs)
+      if (all || r.state === 'cancelled') {
+        this.controllers.get(r.id)?.abort();
+        this.events.emit(r.id);
+      }
+  }
+  async execute(sid: string, req: GenerateRequest, controller: AbortController) {
+    const id = req.runId,
+      signal = controller.signal;
+    if (signal.aborted || !active(this.run(id))) return;
+    const change = (fn: (r: c.Run, s: c.Session) => void) => this.update(sid, id, fn);
+    const fail = (code: string, message: string) =>
+      change((r) =>
+        Object.assign(r, { state: 'failed', errorCode: code, message, finishedAt: now() }),
+      );
+    if (this.provider.id === 'codex' && ++this.count > maxRuns) {
+      fail('limit', 'Configured generation limit reached.');
+      return;
+    }
+    change((r) =>
+      Object.assign(r, { state: 'running', startedAt: now(), message: 'Starting provider' }),
+    );
+    let expired = false;
+    const timer = setTimeout(() => {
+      expired = true;
+      controller.abort();
+    }, timeoutMs);
+    try {
+      let terminal: AgentEvent | undefined;
+      for await (const event of this.provider.generate(req, signal)) {
+        if (signal.aborted) continue;
+        if (terminal) throw Error('Unexpected event after completion');
+        if (event.type === 'started')
+          change((r) => {
+            if (event.providerThreadId) r.providerThreadId = event.providerThreadId;
+            if (event.process) r.process = { ...event.process, startedAt: now() };
+          });
+        else if (event.type === 'progress') change((r) => (r.message = event.message));
+        else if (event.type === 'answer_snapshot')
+          this.events.emit(id, event.markdown.slice(0, 200000));
+        else terminal = event;
+      }
+      if (expired) fail('timeout', 'Generation timed out.');
+      else if (signal.aborted) return;
+      else if (terminal?.type === 'completed') {
+        const result = c.answer.parse(terminal.answer),
+          usage = terminal.usage;
+        change((r, s) => {
+          r.usage = usage;
+          finish(s, r, result);
+        });
+      } else if (terminal?.type === 'failed') fail(terminal.code, terminal.message);
+      else if (terminal?.type === 'cancelled') this.cancel(id);
+      else fail('missing', 'Provider ended without an answer.');
+    } catch {
+      if (!signal.aborted || expired)
+        fail(
+          expired ? 'timeout' : 'invalid',
+          expired ? 'Generation timed out.' : 'Unable to generate a valid answer.',
+        );
+    } finally {
+      clearTimeout(timer);
+      try {
+        this.store.edit(sid, (s) => {
+          const r = s.runs.find((x) => x.id === id);
+          if (r?.process) r.process.finishedAt = now();
+        });
+      } catch {
+        /* Session deleted while draining the process. */
+      }
+    }
+  }
+}

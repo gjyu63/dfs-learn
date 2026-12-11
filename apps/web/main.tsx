@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { providers, session, type Session, type Question } from '../../packages/contracts/index.ts';
+import {
+  providers,
+  run,
+  session,
+  type Session,
+  type Question,
+} from '../../packages/contracts/index.ts';
 import { api } from './api.ts';
 import { Tree, Status } from './Tree.tsx';
 import {
@@ -50,7 +56,11 @@ function App({
     warn('');
     try {
       const result = await api(path, body, method);
-      const next = result.id ? session.parse(result) : undefined;
+      const next = result.runId
+        ? session.parse(await api('sessions/' + result.sessionId))
+        : result.id
+          ? session.parse(result)
+          : undefined;
       show(next);
       draft('');
       ask('');
@@ -66,6 +76,33 @@ function App({
   }
   const live = s?.nodes.filter((x) => !x.deletedAt) || [];
   const n = live.find((x) => x.id === s?.activeNodeId);
+  const latest = s?.runs.findLast((x) => x.nodeId === n?.id);
+  const generating = latest?.state === 'running' || latest?.state === 'queued';
+  const [progress, update] = useState('');
+  useEffect(() => {
+    update('');
+    if (!generating || !latest || busy) return;
+    const stream = new EventSource('/api/v1/runs/' + latest.id + '/events');
+    let disposed = false;
+    stream.onmessage = async (e) => {
+      const value = JSON.parse(e.data);
+      const current = run.parse(value.run);
+      update(current.message);
+      if (current.state !== 'running' && current.state !== 'queued') {
+        stream.close();
+        try {
+          const next = session.parse(await api('sessions/' + latest.sessionId));
+          if (!disposed) show(next);
+        } catch (e) {
+          if (!disposed) warn((e as Error).message);
+        }
+      }
+    };
+    return () => {
+      disposed = true;
+      stream.close();
+    };
+  }, [busy, latest?.id, generating]);
   const answer = s?.revisions.find((a) => a.id === n?.currentAnswerRevisionId);
   const path: Question[] = [];
   for (let item = n; item; item = live.find((x) => x.id === item?.parentId)) path.unshift(item);
@@ -117,7 +154,8 @@ function App({
           </button>
         )}
         <span className="provider">
-          {provider.id === 'mock' ? 'Mock provider' : 'Codex CLI'} · {s?.modelId || 'default'}
+          {(s?.providerId || provider.id) === 'mock' ? 'Mock provider' : 'Codex CLI'} ·{' '}
+          {s?.modelId || 'default'}
         </span>
         <button
           className="outline"
@@ -222,7 +260,10 @@ function App({
                   <input name="model" aria-label="Model" placeholder="Default model" />
                   <input name="language" aria-label="Language" placeholder="Answer language" />
                 </details>
-                <button className="primary" disabled={busy || !question.trim()}>
+                <button
+                  className="primary"
+                  disabled={busy || !question.trim() || !provider.available}
+                >
                   Start learning <ArrowRight />
                 </button>
               </div>
@@ -239,6 +280,7 @@ function App({
                 </button>
               ))}
             </div>
+            {!provider.available && <p role="alert">{provider.detail}</p>}
             <small>
               {provider.id === 'mock'
                 ? 'Mock mode uses a sample explanation for every question.'
@@ -285,6 +327,28 @@ function App({
                   )}
                 </div>
                 <h1>{n.question}</h1>
+                {latest && (
+                  <div className="run row">
+                    <span role="status">
+                      {generating ? progress || latest.message : latest.message}
+                    </span>
+                    {generating ? (
+                      <button onClick={() => change('runs/' + latest.id + '/cancel', {})}>
+                        Cancel
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() =>
+                          change(branch + '/runs', {
+                            kind: latest.state === 'completed' ? 'regenerate' : latest.kind,
+                          })
+                        }
+                      >
+                        {latest.state === 'completed' ? 'Regenerate' : 'Retry'}
+                      </button>
+                    )}
+                  </div>
+                )}
                 <article>
                   <Markdown
                     remarkPlugins={[gfm, math]}

@@ -1,3 +1,4 @@
+import { Codex } from '../../packages/agent-providers/codex.ts';
 import { api, errors } from './api.ts';
 import { Store } from './store.ts';
 import express from 'express';
@@ -10,7 +11,13 @@ import { Mock } from '../../packages/agent-providers/index.ts';
 process.umask(0o077);
 const home = resolve(process.env.DFS_LEARN_HOME || resolve(homedir(), '.dfs-learn'));
 const db = database(home);
-const provider = new Mock();
+const mode = process.env.DFS_PROVIDER || 'codex';
+if (!['mock', 'codex'].includes(mode)) throw Error('Unknown provider');
+const provider =
+  mode === 'mock'
+    ? new Mock(process.env.DFS_MOCK_SCRIPT?.split(','))
+    : new Codex(home, process.env.DFS_CODEX_BIN || undefined);
+const available = await provider.checkAvailability();
 const app = express();
 const secret = () => randomBytes(32).toString('hex');
 const ticket = secret(),
@@ -53,9 +60,7 @@ app.use('/api/v1', (req, res, next) => {
   if (!req.headers.cookie?.split('; ').includes('dfs=' + cookie)) return res.sendStatus(401);
   next();
 });
-app.get('/api/v1/providers', async (_, res) =>
-  res.json([{ id: provider.id, ...(await provider.checkAvailability()) }]),
-);
+app.get('/api/v1/providers', async (_, res) => res.json([{ id: provider.id, ...available }]));
 app.use('/api/v1', api(new Store(db), provider));
 app.use(errors);
 const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {

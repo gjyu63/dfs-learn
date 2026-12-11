@@ -568,3 +568,14 @@ pre code.hljs {
   padding: 0;
   background: transparent;
 }
+.run {
+  margin-top: -10px;
+  color: var(--muted);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+}
+.run button {
+  color: var(--accent);
+  background: var(--tint);
+}

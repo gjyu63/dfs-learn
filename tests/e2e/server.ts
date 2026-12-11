@@ -6,7 +6,14 @@ import { join } from 'node:path';
 export const temp = () => mkdtempSync(join(tmpdir(), 'dfs-test-'));
 export async function serve(home: string, env: NodeJS.ProcessEnv = {}) {
   const child = spawn(process.execPath, ['--import', 'tsx', 'apps/server/main.ts'], {
-    env: { ...process.env, PORT: '0', DFS_LEARN_HOME: home, ...env },
+    env: {
+      ...process.env,
+      PORT: '0',
+      DFS_PROVIDER: 'mock',
+      DFS_CODEX_BIN: '',
+      DFS_LEARN_HOME: home,
+      ...env,
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const exit = once(child, 'exit');

@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+import { writeFileSync, readdirSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args.includes('--version')) {
+  console.log('codex-cli 0.157.0');
+  process.exit();
+}
+if (args.includes('--help')) {
+  console.log(
+    '--json --ephemeral --sandbox --skip-git-repo-check --ignore-user-config --ignore-rules --disable --output-schema --output-last-message',
+  );
+  process.exit();
+}
+if (args[0] === 'login') process.exit();
+if (
+  ![
+    '--sandbox read-only',
+    '--ask-for-approval never',
+    '--ignore-user-config',
+    '--disable hooks',
+    '--disable plugins',
+    'web_search="disabled"',
+  ].every((flag) => args.join(' ').includes(flag)) ||
+  readdirSync('.').length
+)
+  process.exit(2);
+let prompt = '';
+for await (const chunk of process.stdin) prompt += chunk;
+const mode = prompt.trim().split(' ').at(-1);
+if (mode === 'hang') {
+  process.on('SIGTERM', () => {});
+  setInterval(() => {}, 1000);
+} else {
+  const data = Buffer.from(
+    '{"type":"thread.started","thread_id":"fake"}\n{"type":"unknown","v":"é"}\n{"type":"item.completed","item":{"type":"reasoning","text":"PRIVATE"}}\n',
+  );
+  const cut = data.indexOf('é') + 1;
+  process.stdout.write(data.subarray(0, cut));
+  await new Promise((r) => setTimeout(r, 10));
+  process.stdout.write(data.subarray(cut));
+  if (mode === 'malformed') console.log('{bad');
+  if (mode === 'failure') console.log('{"type":"turn.failed","error":{"message":"quota"}}');
+  if (mode !== 'missing')
+    writeFileSync(
+      args[args.indexOf('--output-last-message') + 1],
+      mode === 'invalid'
+        ? 'oops'
+        : JSON.stringify({
+            markdown: mode === 'oversized' ? 'x'.repeat(210000) : 'Fixture answer',
+            sources: [],
+          }),
+    );
+  if (mode !== 'incomplete')
+    console.log('{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":5}}');
+  if (mode === 'nonzero') process.exitCode = 1;
+}

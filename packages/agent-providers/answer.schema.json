@@ -1,0 +1,21 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["markdown", "sources"],
+  "properties": {
+    "markdown": { "type": "string" },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["relativePath", "startLine", "endLine"],
+        "properties": {
+          "relativePath": { "type": "string" },
+          "startLine": { "type": "integer" },
+          "endLine": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

@@ -11,3 +11,11 @@ For M0, run `npm test` and `npm run test:e2e:mock` after building. The tests use
 Start a session, ask follow-ups, and use the tree or breadcrumbs to revisit any branch. Drag the dotted background to pan. Use the tree controls to zoom, fit or collapse branches. Resolve or accept a blackbox to return to the parent. Reopen a node to keep exploring. The trash icon removes a branch with undo. Session settings allow permanent session deletion. The mock provider returns a fixed DFS example.
 
 Run `npm run build && npm test && npm run test:e2e:mock` for M01, M02, M04 and M05, including a real restart.
+
+## Codex integration (M2)
+
+The default provider uses a signed-in `codex-cli 0.157.x` on PATH. Run `codex login` separately. To use the deterministic sample instead, set `DFS_PROVIDER=mock` before starting the server. Use separate data folders for the two providers. The server checks CLI flags and login status before use. Set `DFS_TIMEOUT_MS` (default 180000) to bound each run. Use Cancel or Retry in the browser. Each new question, regeneration or explicit retry can consume quota. There are no automatic retries by the app.
+
+Run the build, unit and mock tests first, then `npm run test:e2e:cli` for the fake process. The opt-in smoke test is `DFS_LEARN_LIVE=1 DFS_LEARN_MAX_LIVE_RUNS=1 npm run test:e2e:live`. It uses the installed CLI and an empty temporary directory. Set `DFS_LEARN_TEST_MODEL` only if needed. Evidence goes under ignored `artifacts/`. A CLI launch may involve multiple requests. No fixed price is assumed.
+
+The adapter uses ephemeral, noninteractive read-only execution, ignores user configuration and rules, and disables web search, hooks, plugins, apps and subagents. Use only reviewed local installations and trusted settings. The model may see supplied context. The sandbox does not guarantee read isolation.

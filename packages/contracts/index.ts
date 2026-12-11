@@ -50,6 +50,19 @@ export const run = z.object({
   message: z.string(),
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
+  process: z
+    .object({
+      pid: z.number(),
+      executable: z.string(),
+      version: z.string(),
+      startedAt: z.string(),
+      finishedAt: z.string().optional(),
+    })
+    .optional(),
+  providerThreadId: z.string().optional(),
+  usage: z
+    .object({ inputTokens: z.number().optional(), outputTokens: z.number().optional() })
+    .optional(),
   errorCode: z.string().nullable(),
 });
 export const session = settings.extend({

@@ -7,7 +7,11 @@ export interface GenerateRequest {
   timeoutMs: number;
 }
 export type AgentEvent =
-  | { type: 'started'; providerThreadId?: string }
+  | {
+      type: 'started';
+      providerThreadId?: string;
+      process?: { pid: number; executable: string; version: string };
+    }
   | { type: 'progress'; message: string }
   | { type: 'answer_snapshot'; markdown: string }
   | { type: 'completed'; answer: Answer; usage?: { inputTokens?: number; outputTokens?: number } }
@@ -20,11 +24,32 @@ export interface AgentProvider {
 }
 export class Mock implements AgentProvider {
   readonly id = 'mock';
+  count = 0;
+  constructor(private readonly script: string[] = []) {}
+
   async checkAvailability() {
     return { available: true };
   }
   async *generate(_request: GenerateRequest, signal: AbortSignal): AsyncIterable<AgentEvent> {
     yield { type: 'started' };
+    const step = this.script[this.count++] || 'ok';
+    yield { type: 'progress', message: 'Preparing sample answer' };
+    if (step === 'slow')
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 5000);
+        signal.addEventListener(
+          'abort',
+          () => {
+            clearTimeout(timer);
+            resolve(null);
+          },
+          { once: true },
+        );
+      });
+    if (step === 'error') {
+      yield { type: 'failed', code: 'mock', message: 'Sample failure' };
+      return;
+    }
     if (signal.aborted) yield { type: 'cancelled' };
     else
       yield {

@@ -2,15 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { rmSync } from 'node:fs';
 import { serve, temp } from './server.ts';
 import type { Session } from '../../packages/contracts/index.ts';
-export const snapshot = (page: Page): Promise<Session> =>
-  page.evaluate(async () =>
-    fetch('/api/v1/sessions/' + localStorage.getItem('session')).then((r) => r.json()),
-  );
-export async function create(page: Page, question: string) {
-  await page.getByLabel('Root question').fill(question);
-  await page.getByRole('button', { name: 'Start learning' }).click();
-  await expect(page.getByRole('heading', { name: question, exact: true })).toBeVisible();
-}
+import { snapshot, create } from './helpers.ts';
 test('M01 M02 M04 M05 • explore, return, restore and restart', async ({ page }) => {
   const home = temp();
   let app = await serve(home);
@@ -45,6 +37,7 @@ test('M01 M02 M04 M05 • explore, return, restore and restart', async ({ page }
     await click('Reopen');
     await expect(page.locator('.badge')).toHaveText('unresolved');
     await click('Parent');
+    await heading('Step 3');
     await add('Sibling');
     await expect(page.locator('.node span')).toHaveText([
       'Traversal',
@@ -68,6 +61,32 @@ test('M01 M02 M04 M05 • explore, return, restore and restart', async ({ page }
     expect(s.runs).toHaveLength(7);
     expect(s.nodes[0].understanding).toBe('unresolved');
     expect(s.nodes[5].understanding).toBe('resolved');
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true });
+  }
+});
+test('M08 • cancellation, timeout, failure and explicit retry', async ({ page }) => {
+  const home = temp(),
+    app = await serve(home, { DFS_MOCK_SCRIPT: 'ok,slow,slow,error,ok', DFS_TIMEOUT_MS: '1200' });
+  try {
+    await page.goto(app.url);
+    await create(page, 'Resilience');
+    const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await click('Regenerate');
+    await click('Cancel');
+    await expect(page.getByRole('status')).toHaveText('Cancelled');
+    await click('Retry');
+    await expect(page.getByRole('status')).toHaveText('Generation timed out.');
+    await click('Retry');
+    await expect(page.getByRole('status')).toHaveText('Sample failure');
+    await expect(page.locator('article')).toContainText('depth-first');
+    expect((await snapshot(page)).revisions).toHaveLength(1);
+    await click('Retry');
+    await expect(page.getByRole('status')).toHaveText('Completed');
+    const s = await snapshot(page);
+    expect(s.runs).toHaveLength(5);
+    expect(s.revisions).toHaveLength(2);
   } finally {
     await app.stop();
     rmSync(home, { recursive: true });

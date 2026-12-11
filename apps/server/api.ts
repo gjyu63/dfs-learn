@@ -1,13 +1,13 @@
+import { Manager } from './manager.ts';
 import { Router, type ErrorRequestHandler } from 'express';
 import { z } from 'zod';
 import * as c from '../../packages/contracts/index.ts';
 import {
+  Problem,
   append,
   createSession,
-  enqueue,
-  finish,
+  active,
   live,
-  Problem,
   remove,
   restore,
   now,
@@ -22,29 +22,53 @@ export const errors: ErrorRequestHandler = (e, _req, res, _next) => {
 };
 export function api(store: Store, provider: AgentProvider) {
   const router = Router();
-  async function explain(s: c.Session) {
-    const run = enqueue(s, s.activeNodeId);
-    run.state = 'running';
-    run.startedAt = now();
-    for await (const event of provider.generate(
-      {
-        runId: run.id,
-        prompt: live(s, run.nodeId).question,
-        modelId: s.modelId,
-        workspacePath: null,
-        timeoutMs: 180000,
-      },
-      new AbortController().signal,
-    )) {
-      if (event.type === 'completed') finish(s, run, c.answer.parse(event.answer));
-    }
-    return store.save(s);
-  }
+  const manager = new Manager(store, provider);
   router.get('/sessions', (_, res) => res.json(store.list()));
-  router.post('/sessions', async (req, res) => {
-    const input = c.create.parse(req.body);
-    if (input.providerId !== provider.id) throw new Problem('Invalid provider');
-    res.json(await explain(createSession(input)));
+  router.post('/sessions', (req, res) =>
+    res.json(
+      manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
+        const s = createSession(c.create.parse(req.body));
+        return { s, nodeId: s.rootNodeId, kind: 'explain' };
+      }),
+    ),
+  );
+  router.post('/nodes/:id/children', (req, res) =>
+    res.json(
+      manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
+        const s = store.get(store.lookup(req.params.id));
+        const n = append(s, req.params.id, c.child.parse(req.body).question);
+        return { s, nodeId: n.id, kind: 'explain' };
+      }),
+    ),
+  );
+  router.post('/nodes/:id/runs', (req, res) =>
+    res.json(
+      manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
+        const s = store.get(store.lookup(req.params.id));
+        const kind = z.enum(['regenerate', 'explain']).parse(req.body.kind);
+        return { s, nodeId: req.params.id, kind };
+      }),
+    ),
+  );
+  router.get('/runs/:id', (req, res) => res.json(manager.run(req.params.id)));
+  router.post('/runs/:id/cancel', (req, res) => res.json(manager.cancel(req.params.id)));
+  router.get('/runs/:id/events', (req, res) => {
+    const id = req.params.id;
+    manager.run(id);
+    res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+    let seq = Number(req.get('Last-Event-ID')) || 0;
+    function send(markdown?: string) {
+      try {
+        const run = manager.run(id);
+        res.write('id: ' + ++seq + '\ndata: ' + JSON.stringify({ run, markdown }) + '\n\n');
+        if (!active(run)) res.end();
+      } catch {
+        res.end();
+      }
+    }
+    manager.events.on(id, send);
+    res.on('close', () => manager.events.off(id, send));
+    send();
   });
   router.get('/sessions/:id', (req, res) => res.json(store.get(req.params.id)));
   router.patch('/sessions/:id', (req, res) =>
@@ -61,13 +85,10 @@ export function api(store: Store, provider: AgentProvider) {
   );
   router.delete('/sessions/:id', (req, res) => {
     z.literal(true).parse(req.body.confirm);
+    const previous = store.get(req.params.id);
     store.db.prepare('DELETE FROM sessions WHERE id=?').run(req.params.id);
+    manager.deleted(previous, true);
     res.json({});
-  });
-  router.post('/nodes/:id/children', async (req, res) => {
-    const s = store.get(store.lookup(req.params.id));
-    append(s, req.params.id, c.child.parse(req.body).question);
-    res.json(await explain(s));
   });
   router.patch('/nodes/:id/understanding', (req, res) => {
     const data = z.strictObject({ understanding: c.state, back: z.boolean() }).parse(req.body);
@@ -80,9 +101,11 @@ export function api(store: Store, provider: AgentProvider) {
       }),
     );
   });
-  router.delete('/nodes/:id', (req, res) =>
-    res.json(store.edit(store.lookup(req.params.id), (s) => remove(s, req.params.id))),
-  );
+  router.delete('/nodes/:id', (req, res) => {
+    const s = store.edit(store.lookup(req.params.id), (s) => remove(s, req.params.id));
+    manager.deleted(s);
+    res.json(s);
+  });
   router.post('/deletions/:id/restore', (req, res) =>
     res.json(
       store.edit(store.lookup(req.params.id, 'nodes', 'deletionGroupId'), (s) =>
