@@ -1,0 +1,102 @@
+import { readFileSync } from 'node:fs';
+import type { Session, Run, Question } from '../contracts/index.ts';
+import { live, Problem } from '../learning-core/tree.ts';
+const explain = readFileSync(new URL('../../prompts/explain.md', import.meta.url), 'utf8');
+const synthesize = readFileSync(new URL('../../prompts/synthesize.md', import.meta.url), 'utf8');
+export function build(s: Session, run: Run, cap = Number(process.env.DFS_PROMPT_LIMIT || 48000)) {
+  const n = live(s, run.nodeId),
+    path: Question[] = [];
+  for (let p = n.parentId; p;) {
+    const parent = live(s, p);
+    path.unshift(parent);
+    p = parent.parentId;
+  }
+  const allowed = new Set([...path, n].map((x) => x.id));
+  const children = s.nodes.filter(
+    (k) =>
+      !k.deletedAt &&
+      !allowed.has(k.id) &&
+      allowed.has(k.parentId!) &&
+      k.understanding !== 'unresolved',
+  );
+  const synth = run.kind === 'synthesize';
+  const ref = (x: Question) => ({
+    id: x.id,
+    revisionId: x.currentAnswerRevisionId,
+    understanding: x.understanding,
+  });
+  const ancestors = path.map(ref);
+  if (n.parentAnchor && ancestors.length)
+    ancestors.at(-1)!.revisionId = n.parentAnchor.answerRevisionId;
+  const manifest = {
+    version: '1',
+    rootId: s.rootNodeId,
+    ancestors,
+    children: children.map(ref),
+    priorRevisionId: synth ? n.currentAnswerRevisionId : null,
+    anchor: n.parentAnchor ?? null,
+    language: s.language,
+    workspaceId: null,
+    truncated: [] as string[],
+  };
+  const excerpts: { id: string; value: string; priority: number }[] = [];
+  function include(x: Question, revision: string | null, priority: number) {
+    const markdown = s.revisions.find((a) => a.id === revision)?.markdown || '';
+    const result = { id: x.id, value: markdown, priority };
+    excerpts.push(result);
+    return result;
+  }
+  const context = {
+    rootObjective: s.nodes[0].question,
+    language: s.language || 'match current question',
+    workspace: 'none',
+    path: path.map((p, i) => ({
+      question: p.question,
+      excerpt: include(p, ancestors[i].revisionId, i + 1),
+    })),
+    selectedText: n.parentAnchor?.selectedText,
+    knowledge: children.map((k) => ({
+      question: k.question,
+      status: k.understanding,
+      excerpt: include(
+        k,
+        k.currentAnswerRevisionId,
+        synth && k.parentId === n.id ? path.length + 0.5 : 0,
+      ),
+    })),
+    previous: synth ? include(n, n.currentAnswerRevisionId, path.length + 1) : undefined,
+    currentQuestion: n.question,
+  };
+  const render = () =>
+    explain +
+    (synth ? synthesize : '') +
+    '\nContext (JSON)\n' +
+    JSON.stringify(context, (k, v) => (k === 'excerpt' || k === 'previous' ? v?.value : v));
+  if (!Number.isInteger(cap) || cap < 1) throw new Problem('Invalid prompt size limit.');
+  const marker = ' … [truncated]';
+  for (const item of excerpts.sort((a, b) => a.priority - b.priority)) {
+    if (render().length <= cap) break;
+    if (!item.value) continue;
+    const original = item.value;
+    item.value = marker;
+    manifest.truncated.push(item.id);
+    if (render().length <= cap) {
+      let lo = 0,
+        hi = original.length;
+      while (lo < hi) {
+        const mid = Math.ceil((hi + lo) / 2);
+        item.value = original.slice(0, mid) + marker;
+        if (render().length <= cap) lo = mid;
+        else hi = mid - 1;
+      }
+      item.value = original.slice(0, lo) + marker;
+      break;
+    }
+  }
+  const prompt = render();
+  if (prompt.length > cap)
+    throw new Problem(
+      'The questions and selected text exceed the prompt budget. Shorten the question or increase DFS_PROMPT_LIMIT.',
+    );
+  return { prompt, manifest };
+}

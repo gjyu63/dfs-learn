@@ -1,0 +1,1 @@
+Answer the original question again. Reconnect the difficulty in the previous answer to the newly resolved children. Preserve useful details and integrate examples rather than concatenating explanations. Blackboxes are deferred topics, never proof of mastery.

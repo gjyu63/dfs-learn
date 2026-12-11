@@ -1,3 +1,4 @@
+import { usePassage } from './passage.ts';
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -49,6 +50,8 @@ function App({
     [error, warn] = useState('');
   const [question, ask] = useState(''),
     [follow, draft] = useState('');
+  const [chosen, choose] = useState<string>();
+  const [returned, returnFrom] = useState<string>();
   const [settings, configure] = useState(false);
   async function change(path: string, body?: unknown, method?: string) {
     if (busy) return;
@@ -61,6 +64,11 @@ function App({
         : result.id
           ? session.parse(result)
           : undefined;
+      if (next?.activeNodeId !== s?.activeNodeId) {
+        returnFrom(s?.activeNodeId);
+        choose(undefined);
+      }
+      if (result.runId) choose(undefined);
       show(next);
       draft('');
       ask('');
@@ -103,7 +111,11 @@ function App({
       stream.close();
     };
   }, [busy, latest?.id, generating]);
-  const answer = s?.revisions.find((a) => a.id === n?.currentAnswerRevisionId);
+  const history = s?.revisions.filter((a) => a.nodeId === n?.id) || [];
+  const answer = history.find((a) => a.id === chosen) || history.at(-1);
+  const anchors = live.filter((x) => x.parentId === n?.id && x.parentAnchor);
+  const origin = anchors.find((x) => x.id === returned)?.parentAnchor;
+  const { ref, selection } = usePassage(answer, origin);
   const path: Question[] = [];
   for (let item = n; item; item = live.find((x) => x.id === item?.parentId)) path.unshift(item);
   const select = (nodeId: string) => change('sessions/' + s!.id + '/select', { nodeId });
@@ -349,7 +361,39 @@ function App({
                     )}
                   </div>
                 )}
-                <article>
+                {answer && (
+                  <div className="revision row">
+                    <select
+                      aria-label="Answer revision"
+                      value={answer.id}
+                      onChange={(e) => choose(e.target.value)}
+                    >
+                      {history.map((a, i) => (
+                        <option key={a.id} value={a.id}>
+                          Revision {i + 1}
+                          {i === history.length - 1 ? ' · latest' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      disabled={generating}
+                      onClick={() => change(branch + '/runs', { kind: 'synthesize' })}
+                    >
+                      Synthesize
+                    </button>
+                  </div>
+                )}
+                {origin && (
+                  <div className="quote">
+                    “{origin.selectedText}”{' '}
+                    {origin.answerRevisionId !== answer?.id && (
+                      <button onClick={() => choose(origin.answerRevisionId)}>
+                        View original answer
+                      </button>
+                    )}
+                  </div>
+                )}
+                <article ref={ref}>
                   <Markdown
                     remarkPlugins={[gfm, math]}
                     rehypePlugins={[katex, highlight]}
@@ -372,6 +416,21 @@ function App({
               </div>
             </div>
             <div className="bottom">
+              {selection && (
+                <button
+                  className="askAbout"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    change(branch + '/children', {
+                      question:
+                        'Explain this passage in more depth: “' + selection.selectedText + '”',
+                      anchor: selection,
+                    })
+                  }
+                >
+                  Ask about this
+                </button>
+              )}
               <div className="actions">
                 {n.parentId && (
                   <button onClick={() => select(n.parentId!)}>
@@ -430,6 +489,7 @@ async function start() {
   const [provider] = providers.parse(await api('providers'));
   const list: Summary[] = await api('sessions');
   const last = list.find((x) => x.id === localStorage.getItem('session')) || list[0];
+  if (last) localStorage.setItem('session', last.id);
   root.render(
     <App
       provider={provider}

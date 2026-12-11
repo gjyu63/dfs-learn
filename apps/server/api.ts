@@ -12,7 +12,7 @@ import {
   restore,
   now,
 } from '../../packages/learning-core/tree.ts';
-import type { AgentProvider } from '../../packages/agent-providers/index.ts';
+
 import { Store } from './store.ts';
 export const errors: ErrorRequestHandler = (e, _req, res, _next) => {
   if (e instanceof Problem) res.status(e.status).json({ error: e.message });
@@ -20,9 +20,9 @@ export const errors: ErrorRequestHandler = (e, _req, res, _next) => {
     res.status(400).json({ error: 'Invalid input. Check field lengths and format.' });
   else res.status(500).json({ error: 'Unable to complete this operation.' });
 };
-export function api(store: Store, provider: AgentProvider) {
+export function api(store: Store, manager: Manager) {
   const router = Router();
-  const manager = new Manager(store, provider);
+
   router.get('/sessions', (_, res) => res.json(store.list()));
   router.post('/sessions', (req, res) =>
     res.json(
@@ -36,7 +36,17 @@ export function api(store: Store, provider: AgentProvider) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
-        const n = append(s, req.params.id, c.child.parse(req.body).question);
+        const data = c.child.parse(req.body);
+        const n = append(s, req.params.id, data.question);
+        if (data.anchor) {
+          if (
+            !s.revisions.some(
+              (a) => a.nodeId === n.parentId && a.id === data.anchor!.answerRevisionId,
+            )
+          )
+            throw new Problem('Anchor does not belong to the parent answer.');
+          n.parentAnchor = data.anchor;
+        }
         return { s, nodeId: n.id, kind: 'explain' };
       }),
     ),
@@ -45,11 +55,15 @@ export function api(store: Store, provider: AgentProvider) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
-        const kind = z.enum(['regenerate', 'explain']).parse(req.body.kind);
+        const kind = z.enum(['regenerate', 'explain', 'synthesize']).parse(req.body.kind);
         return { s, nodeId: req.params.id, kind };
       }),
     ),
   );
+  router.get('/nodes/:id/revisions', (req, res) => {
+    const s = store.get(store.lookup(req.params.id));
+    res.json(s.revisions.filter((r) => r.nodeId === req.params.id));
+  });
   router.get('/runs/:id', (req, res) => res.json(manager.run(req.params.id)));
   router.post('/runs/:id/cancel', (req, res) => res.json(manager.cancel(req.params.id)));
   router.get('/runs/:id/events', (req, res) => {

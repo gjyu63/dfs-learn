@@ -24,12 +24,31 @@ export const settings = z.strictObject({
   language: z.string().trim().min(1).max(80).nullable(),
 });
 export const create = settings.partial().extend({ question, providerId: z.string() });
-export const child = z.strictObject({ question });
+const anchor = z.strictObject({
+  answerRevisionId: id,
+  selectedText: z.string().min(1).max(2000),
+  startOffset: z.int().nonnegative().nullable(),
+  endOffset: z.int().nonnegative().nullable(),
+});
+export const child = z.strictObject({ question, anchor: anchor.optional() });
+const ref = z.object({ id, revisionId: id.nullable(), understanding: state });
+const manifest = z.object({
+  version: z.string(),
+  rootId: id,
+  ancestors: z.array(ref),
+  children: z.array(ref),
+  priorRevisionId: id.nullable(),
+  anchor: anchor.nullable(),
+  language: z.string().nullable(),
+  workspaceId: id.nullable(),
+  truncated: z.array(id),
+});
 const timestamps = { createdAt: z.string(), updatedAt: z.string() };
 const node = z.object({
   id,
   sessionId: id,
   parentId: id.nullable(),
+  parentAnchor: anchor.nullish(),
   position: z.int(),
   question,
   understanding: state,
@@ -45,6 +64,7 @@ export const run = z.object({
   sessionId: id,
   providerId: z.string(),
   modelId: z.string().nullable(),
+  contextManifest: manifest.optional(),
   kind: z.enum(['explain', 'regenerate', 'synthesize']),
   state: z.enum(['queued', 'running', 'completed', 'cancelled', 'failed', 'interrupted']),
   message: z.string(),

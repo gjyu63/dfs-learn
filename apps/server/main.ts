@@ -1,3 +1,5 @@
+import { recover } from './recovery.ts';
+import { Manager } from './manager.ts';
 import { Codex } from '../../packages/agent-providers/codex.ts';
 import { api, errors } from './api.ts';
 import { Store } from './store.ts';
@@ -61,7 +63,10 @@ app.use('/api/v1', (req, res, next) => {
   next();
 });
 app.get('/api/v1/providers', async (_, res) => res.json([{ id: provider.id, ...available }]));
-app.use('/api/v1', api(new Store(db), provider));
+const store = new Store(db);
+const lease = recover(home, store);
+const manager = new Manager(store, provider);
+app.use('/api/v1', api(store, manager));
 app.use(errors);
 const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {
   const address = server.address();
@@ -69,3 +74,15 @@ const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {
   origin = 'http://127.0.0.1:' + address.port;
   console.log(origin + '/#' + ticket);
 });
+
+async function shutdown() {
+  server.close();
+  server.closeAllConnections();
+  for (const controller of manager.controllers.values()) controller.abort();
+  await manager.tail;
+  lease.close();
+  db.close();
+  process.exit(0);
+}
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);

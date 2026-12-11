@@ -579,3 +579,31 @@ pre code.hljs {
   color: var(--accent);
   background: var(--tint);
 }
+.revision {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 5px 0;
+}
+.revision button,
+.askAbout {
+  background: var(--tint);
+  color: var(--accent);
+}
+.quote {
+  background: #fff6db;
+  border-left: 3px solid #e7be55;
+  font-size: 14px;
+  max-height: 130px;
+  overflow: auto;
+  padding: 8px 14px;
+}
+.quote button {
+  color: var(--accent);
+}
+::highlight(passage) {
+  background: #ffe8a2;
+  color: #31210b;
+}
+.askAbout {
+  margin: 0 auto;
+}

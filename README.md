@@ -19,3 +19,9 @@ The default provider uses a signed-in `codex-cli 0.157.x` on PATH. Run `codex lo
 Run the build, unit and mock tests first, then `npm run test:e2e:cli` for the fake process. The opt-in smoke test is `DFS_LEARN_LIVE=1 DFS_LEARN_MAX_LIVE_RUNS=1 npm run test:e2e:live`. It uses the installed CLI and an empty temporary directory. Set `DFS_LEARN_TEST_MODEL` only if needed. Evidence goes under ignored `artifacts/`. A CLI launch may involve multiple requests. No fixed price is assumed.
 
 The adapter uses ephemeral, noninteractive read-only execution, ignores user configuration and rules, and disables web search, hooks, plugins, apps and subagents. Use only reviewed local installations and trusted settings. The model may see supplied context. The sandbox does not guarantee read isolation.
+
+## Context and history (M3)
+
+Select text in an explanation and choose **Ask about this**. Resolve and return to see the passage highlighted. **Synthesize** requests a new answer using resolved children and separately labeled blackboxes. Use the revision menu or the original-answer link to revisit earlier explanations. The 48,000-character prompt budget is configurable via `DFS_PROMPT_LIMIT`. Older excerpts are clipped first. SQLite stores the revision manifest and learning records. Raw prompts are not saved.
+
+The browser tests now cover M03, M06, M07 and M10. Restart with the same data directory to recover interrupted work. Retry is explicit. Only one server may own a directory. For a backup, stop the server and copy the entire private directory to secure storage. Live child and synthesis coverage is shared with the M4 fixture suite.

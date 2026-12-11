@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import {
   mkdtempSync,
+  writeFileSync,
   mkdirSync,
   realpathSync,
   readFileSync,
@@ -123,11 +124,12 @@ export class Codex implements AgentProvider {
       yield { type: 'cancelled' };
       return;
     }
-    const dir = mkdtempSync(join(this.home, 'run-'));
+    const dir = mkdtempSync(join(this.home, 'dfs-codex-run-'));
     const out = join(dir, 'answer.json'),
       schema = join(dir, 'answer.schema.json'),
       empty = join(dir, 'empty');
     try {
+      writeFileSync(join(dir, '.dfs-owned'), request.runId, { flag: 'wx' });
       mkdirSync(empty);
       copyFileSync(resolve(import.meta.dirname, 'answer.schema.json'), schema);
       const args = [

@@ -92,3 +92,112 @@ test('M08 • cancellation, timeout, failure and explicit retry', async ({ page 
     rmSync(home, { recursive: true });
   }
 });
+test('M03 M06 • anchored learning, synthesis and immutable revisions', async ({ page }) => {
+  const home = temp(),
+    app = await serve(home);
+  try {
+    await page.goto(app.url);
+    await create(page, 'DFS');
+    await page
+      .locator('article strong')
+      .first()
+      .evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = getSelection()!;
+        sel.removeAllRanges();
+        sel.addRange(range);
+      });
+    await page.getByText('Ask about this').click();
+    await expect(page.locator('h1')).toContainText('depth-first search');
+    await page.getByText('Resolve & return').click();
+    await expect(page.locator('h1')).toHaveText('DFS');
+    await expect.poll(() => page.evaluate(() => CSS.highlights.has('passage'))).toBeTruthy();
+    await page.getByText('Synthesize').click();
+    await expect(page.getByLabel('Answer revision').locator('option')).toHaveCount(2);
+    const s = await snapshot(page);
+    expect(s.runs[1].contextManifest?.anchor?.answerRevisionId).toBe(s.revisions[0].id);
+    expect(s.runs[2].contextManifest?.children[0].revisionId).toBe(s.revisions[1].id);
+    await page.getByText('View original answer').click();
+    await expect(page.getByLabel('Answer revision')).toHaveValue(s.revisions[0].id);
+    await page.getByText('Regenerate').click();
+    await expect(page.getByLabel('Answer revision').locator('option')).toHaveCount(3);
+    expect((await snapshot(page)).revisions[0]).toEqual(s.revisions[0]);
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true });
+  }
+});
+test('M07 • SSE reconnect, cancellation in queue and recovery after interruption', async ({
+  page,
+}) => {
+  const home = temp();
+  let app = await serve(home, { DFS_MOCK_SCRIPT: 'slow' });
+  try {
+    await page.goto(app.url);
+    await create(page, 'Waiting');
+    await page.reload();
+    await expect(page.getByText('Cancel')).toBeVisible();
+    expect((await snapshot(page)).runs).toHaveLength(1);
+    await page.getByLabel('Follow-up question').fill('In queue');
+    await page.getByText('Add child').click();
+    await expect(page.getByRole('status')).toHaveText('Queued');
+    await page.getByText('Cancel').click();
+    await expect(page.getByRole('status')).toHaveText('Cancelled');
+    await page.getByText('Parent', { exact: true }).click();
+    await expect(page.locator('h1')).toHaveText('Waiting');
+    await app.stop();
+    app = await serve(home);
+    await page.goto(app.url);
+    await expect(page.getByRole('status')).toContainText('Interrupted');
+    const s = await snapshot(page);
+    expect(s.runs.map((r) => r.state)).toEqual(['interrupted', 'cancelled']);
+    expect(s.runs[1].startedAt).toBeNull();
+    await page.getByText('Retry', { exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText('Completed');
+    expect((await snapshot(page)).runs).toHaveLength(3);
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true });
+  }
+});
+test('M10 • same-origin authentication, duplicate requests and inert HTML', async ({
+  page,
+  request,
+}) => {
+  const home = temp(),
+    app = await serve(home, { DFS_MOCK_SCRIPT: 'html' });
+  const url = new URL('/api/v1/sessions', app.url);
+  try {
+    expect(
+      (await request.post(url.href, { headers: { Origin: url.origin }, data: {} })).status(),
+    ).toBe(401);
+    await page.goto(app.url);
+    await page.getByLabel('Root question').waitFor();
+    expect(
+      (
+        await page.request.post(url.href, { headers: { Origin: 'https://example.com' }, data: {} })
+      ).status(),
+    ).toBe(403);
+    const key = crypto.randomUUID();
+    const post = (question: string) =>
+      page.request.post(url.href, {
+        headers: { Origin: url.origin, 'Idempotency-Key': key },
+        data: { question, providerId: 'mock' },
+      });
+    const [a, b] = await Promise.all([post('Safe'), post('Safe')]);
+    expect(await a.json()).toEqual(await b.json());
+    expect((await post('Changed')).status()).toBe(409);
+    await page.reload();
+    await expect(page.getByRole('status')).toHaveText('Completed');
+    await expect(page.locator('article script,article img,article a')).toHaveCount(0);
+    await expect(page.locator('article')).toContainText('link');
+    const sessions = await (await page.request.get(url.href)).json();
+    expect(sessions).toHaveLength(1);
+    const s = await (await page.request.get(url.href + '/' + sessions[0].id)).json();
+    expect(s.runs).toHaveLength(1);
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true });
+  }
+});

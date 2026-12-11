@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { readFileSync } from 'node:fs';
+import { build } from '../../packages/context-builder/index.ts';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import * as c from '../../packages/contracts/index.ts';
@@ -19,7 +19,6 @@ import type {
   GenerateRequest,
 } from '../../packages/agent-providers/index.ts';
 import type { Store } from './store.ts';
-const instructions = readFileSync(new URL('../../prompts/explain.md', import.meta.url), 'utf8');
 const timeoutMs = z.coerce
   .number()
   .int()
@@ -61,12 +60,8 @@ export class Manager {
       if (s.providerId !== this.provider.id)
         throw new Problem('Start the server with the session provider to generate answers.');
       const run = enqueue(s, nodeId, kind);
-      const prompt =
-        instructions +
-        '\nLanguage: ' +
-        (s.language || 'match the question') +
-        '\nCurrent question: ' +
-        live(s, nodeId).question;
+      const { prompt, manifest } = build(s, run);
+      run.contextManifest = manifest;
       const result = { sessionId: s.id, nodeId, runId: run.id };
       this.store.save(s);
       this.store.db
