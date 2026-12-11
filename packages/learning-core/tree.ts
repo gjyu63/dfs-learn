@@ -18,13 +18,16 @@ export function live(s: Session, id: string) {
 }
 export function createSession(
   input: Pick<Session, 'providerId'> &
-    Partial<Pick<Session, 'title' | 'workspaceId' | 'modelId' | 'language'>> & { question: string },
+    Partial<Pick<Session, 'title' | 'workspaceId' | 'modelId' | 'reasoningEffort' | 'language'>> & {
+      question: string;
+    },
 ): Session {
   const s: Session = {
     id: uuid(),
     title: input.title || input.question.slice(0, 100).trim(),
     workspaceId: input.workspaceId ?? null,
     modelId: input.modelId ?? null,
+    reasoningEffort: input.reasoningEffort ?? null,
     language: input.language ?? null,
     providerId: input.providerId,
     rootNodeId: uuid(),
@@ -70,6 +73,7 @@ export function enqueue(s: Session, nodeId: string, kind: Run['kind'] = 'explain
     kind,
     providerId: s.providerId,
     modelId: s.modelId,
+    reasoningEffort: s.reasoningEffort ?? null,
     workspaceId: s.workspaceId ?? null,
     state: 'queued',
     message: 'Queued',

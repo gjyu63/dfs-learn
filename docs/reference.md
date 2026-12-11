@@ -90,7 +90,9 @@ For a project installation, copy the folder to `.agents/skills/dfs-learn` or Cop
 
 ## Settings and troubleshooting
 
-Each new session defaults to **Codex**. Choose **Claude** before clicking **Start learning** to use Claude instead. All branches, retries and revisions use the saved provider. Start a new session to switch providers. Use **Preferences** before starting a session to choose a model or answer language. Use **Session settings** to rename a session, change its workspace, model, or language, or delete the whole session. Deleting a branch has an undo action. Deleting a session is permanent.
+Each new session defaults to **Codex**. Choose **Claude** before clicking **Start learning** to use Claude instead. All branches, retries and revisions use the saved provider. Start a new session to switch providers. Choose a **Model** and **Reasoning effort** below the provider, or leave either at its CLI default. Changing the model resets effort. Models without reported effort levels disable that menu. If the CLI cannot list models, you can still enter a model ID or leave it blank.
+
+Choose your answer language in **Preferences**. Use **Session settings** to rename a session, change its workspace, model, effort, or language, or delete the whole session. New model and effort choices apply to future requests. Queued runs and earlier revisions keep their original settings. Deleting a branch has an undo action. Deleting a session is permanent.
 
 | Environment variable | Default          | Purpose                                                                      |
 | -------------------- | ---------------- | ---------------------------------------------------------------------------- |
@@ -138,7 +140,7 @@ Browser tests default to installed Google Chrome. To use bundled Chromium, run `
 
 To check Claude with two real launches against a temporary repository and a follow-up, use `DFS_LEARN_CLAUDE_LIVE=1 npm run test:e2e:claude` on macOS or Linux. This uses your signed-in Claude Code account and may incur costs.
 
-The Codex acceptance tests consume Codex quota. They resolve the installed CLI from PATH, use one worker, and make no automatic retries. Set `DFS_LEARN_TEST_MODEL` for a specific available model. One CLI invocation can involve multiple model requests.
+The Codex acceptance tests consume Codex quota. They resolve the installed CLI from PATH, use one worker, and make no automatic retries. Set `DFS_LEARN_TEST_MODEL` for a specific available model and `DFS_LEARN_TEST_EFFORT` for a supported reasoning level. One CLI invocation can involve multiple model requests.
 
 Choose one command depending on the scope you want. The full acceptance command rebuilds and runs all deterministic checks before the live suite.
 

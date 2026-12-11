@@ -58,6 +58,8 @@ Set up whichever provider you want to use. You can have both installed.
 
 Choose **Codex** or **Claude** below the question box. That choice stays with the session, even if you change project folders. Start a **New session** to use the other provider.
 
+Leave **Model** and **Reasoning effort** at their defaults, or pick a model and then choose how much effort it should spend on each answer. The options come from your selected provider. You can change both in **Session settings** for future answers.
+
 1. Ask _How does depth-first search work?_ Leave the workspace blank and click **Start learning**.
 2. Select a sentence in the answer. Choose **Ask about this** for a deeper explanation, or **Attach passage** to type _How does it remember where to return?_ and click **Add child**.
 3. Follow another unfamiliar term, or use **Resolve & return** to pick up where you left off. You can also jump to any question in the tree.

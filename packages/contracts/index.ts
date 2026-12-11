@@ -21,8 +21,33 @@ export const answer = z.strictObject({
   sources: z.array(source).max(32),
 });
 export type Answer = z.infer<typeof answer>;
+export const modelId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
+export const reasoningEffort = z.enum([
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+  'ultra',
+  'persistent',
+]);
+export type ReasoningEffort = z.infer<typeof reasoningEffort>;
+export const modelChoice = z.object({
+  id: modelId.or(z.literal('')),
+  label: z.string().trim().min(1).max(100),
+  efforts: z.array(reasoningEffort),
+  defaultEffort: reasoningEffort.optional(),
+});
+export type ModelChoice = z.infer<typeof modelChoice>;
 export const providers = z.array(
-  z.object({ id: z.string(), available: z.boolean(), detail: z.string().optional() }),
+  z.object({
+    id: z.string(),
+    available: z.boolean(),
+    detail: z.string().optional(),
+    models: z.array(modelChoice).default([]),
+  }),
 );
 export const id = z.uuid();
 export const question = z.string().trim().min(1).max(5000);
@@ -30,10 +55,8 @@ export const state = z.enum(['unresolved', 'resolved', 'blackbox']);
 export const settings = z.strictObject({
   workspaceId: id.nullish(),
   title: z.string().trim().min(1).max(150),
-  modelId: z
-    .string()
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/)
-    .nullable(),
+  modelId: modelId.nullable(),
+  reasoningEffort: reasoningEffort.nullish(),
   language: z.string().trim().min(1).max(80).nullable(),
 });
 export const create = settings
@@ -95,6 +118,7 @@ export const run = z.object({
   sessionId: id,
   providerId: z.string(),
   modelId: z.string().nullable(),
+  reasoningEffort: reasoningEffort.nullish(),
   workspaceId: id.nullish(),
   contextManifest: manifest.optional(),
   kind: z.enum(['explain', 'regenerate', 'synthesize', 'suggest']),

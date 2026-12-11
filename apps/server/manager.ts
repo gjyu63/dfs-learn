@@ -44,12 +44,28 @@ export class Manager {
   availability: z.infer<typeof c.providers> = [];
   async checkProviders() {
     this.availability = await Promise.all(
-      this.providers.map(async (provider) => ({
-        id: provider.id,
-        ...(await provider.checkAvailability()),
-      })),
+      this.providers.map(async (provider) => {
+        const status = await provider.checkAvailability();
+        const models =
+          status.available && provider.listModels
+            ? await provider.listModels().catch(() => [])
+            : [];
+        return { id: provider.id, ...status, models };
+      }),
     );
     return this.availability;
+  }
+  validateModel({
+    providerId,
+    modelId,
+    reasoningEffort,
+  }: Pick<c.Session, 'providerId' | 'modelId' | 'reasoningEffort'>) {
+    const models = this.availability.find((p) => p.id === providerId)?.models ?? [];
+    const model = models.find((m) => m.id === (modelId ?? ''));
+    if (modelId && models.length && !model)
+      throw new Problem('Choose a model offered by this provider.');
+    if (reasoningEffort && !model?.efforts.includes(reasoningEffort))
+      throw new Problem('Choose a reasoning effort supported by this model.');
   }
   submit(
     key: string | undefined,
@@ -92,7 +108,8 @@ export class Manager {
       const req = {
         runId: run.id,
         prompt,
-        modelId: s.modelId,
+        modelId: run.modelId,
+        reasoningEffort: run.reasoningEffort,
         workspacePath,
         suggestionsOnly: kind === 'suggest',
         timeoutMs,

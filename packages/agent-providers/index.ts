@@ -1,9 +1,10 @@
-import type { Answer } from '../contracts/index.ts';
+import type { Answer, ModelChoice, ReasoningEffort } from '../contracts/index.ts';
 export interface GenerateRequest {
   runId: string;
   prompt: string;
   workspacePath: string | null;
   modelId: string | null;
+  reasoningEffort?: ReasoningEffort | null;
   timeoutMs: number;
   suggestionsOnly?: boolean;
 }
@@ -25,6 +26,7 @@ export type AgentEvent =
   | { type: 'cancelled' };
 export interface AgentProvider {
   readonly id: string;
+  listModels?(): Promise<ModelChoice[]>;
   workspaceInstructions?(path: string): string;
   checkAvailability(): Promise<{ available: boolean; detail?: string }>;
   generate(request: GenerateRequest, signal: AbortSignal): AsyncIterable<AgentEvent>;

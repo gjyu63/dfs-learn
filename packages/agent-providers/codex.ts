@@ -1,3 +1,4 @@
+import { codexModels } from './models.ts';
 import { cliEnv, outputSchema, startCli, windows } from './cli-process.ts';
 import { spawnSync } from 'node:child_process';
 import {
@@ -134,6 +135,9 @@ export class Codex implements AgentProvider {
     readonly home: string,
     readonly file?: string,
   ) {}
+  async listModels() {
+    return this.info ? codexModels(this.info.file) : [];
+  }
   async checkAvailability() {
     try {
       this.info = diagnose(this.file);
@@ -169,6 +173,9 @@ export class Codex implements AgentProvider {
         '--output-last-message',
         out,
         ...(request.modelId ? ['--model', request.modelId] : []),
+        ...(request.reasoningEffort
+          ? ['-c', 'model_reasoning_effort=' + JSON.stringify(request.reasoningEffort)]
+          : []),
         '-',
       ];
       const command = startCli(

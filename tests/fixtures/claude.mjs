@@ -22,7 +22,44 @@ else if (args.includes('--help'))
     ].join(' '),
   );
 else if (args.includes('auth')) console.log(JSON.stringify({ loggedIn: true, email: 'PRIVATE' }));
-else {
+else if (args.includes('--input-format')) {
+  let input = '';
+  for await (const chunk of process.stdin) input += chunk;
+  const request = JSON.parse(input);
+  if (
+    request.type !== 'control_request' ||
+    request.request.subtype !== 'initialize' ||
+    !protections.every((flag) => args.includes(flag)) ||
+    value('--tools') !== ''
+  )
+    process.exit(10);
+  console.log(
+    JSON.stringify({
+      type: 'control_response',
+      response: {
+        subtype: 'success',
+        request_id: request.request_id,
+        response: {
+          account: 'PRIVATE',
+          models: [
+            {
+              value: 'default',
+              displayName: 'Default',
+              supportedEffortLevels: ['low', 'medium', 'high'],
+            },
+            {
+              value: 'sonnet',
+              displayName: 'Sonnet',
+              supportedEffortLevels: ['low', 'medium', 'high'],
+            },
+            { value: 'opus', displayName: 'Opus', supportedEffortLevels: ['high', 'max'] },
+            { value: 'haiku', displayName: 'Haiku' },
+          ],
+        },
+      },
+    }),
+  );
+} else {
   if (
     !args.includes('--print') ||
     !protections.every((flag) => args.includes(flag)) ||
@@ -60,7 +97,10 @@ else {
       ],
     };
     if (schema.required.includes('markdown')) {
-      data.markdown = 'Claude fixture ' + (args.includes('--model') ? value('--model') : 'default');
+      data.markdown =
+        'Claude fixture ' +
+        (args.includes('--model') ? value('--model') : 'default') +
+        (args.includes('--effort') ? ' ' + value('--effort') : '');
       data.sources = [];
     }
     if (prompt === 'invalid') data.suggestions.pop();

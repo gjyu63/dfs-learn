@@ -12,6 +12,26 @@ if (args.includes('--help')) {
   process.exit();
 }
 if (args[0] === 'login') process.exit();
+if (args[0] === 'debug' && args[1] === 'models') {
+  const model = (slug, display_name, levels, visibility = 'list') => ({
+    slug,
+    display_name,
+    visibility,
+    default_reasoning_level: 'low',
+    supported_reasoning_levels: levels.map((effort) => ({ effort })),
+    instructions: 'PRIVATE',
+  });
+  console.log(
+    JSON.stringify({
+      models: [
+        model('codex-model', 'Codex Model', ['low', 'medium', 'high', 'xhigh', 'ultra']),
+        model('codex-small', 'Codex Small', ['low', 'medium']),
+        model('hidden-model', 'Hidden', ['low'], 'hide'),
+      ],
+    }),
+  );
+  process.exit();
+}
 if (
   ![
     '--sandbox read-only',
@@ -49,6 +69,9 @@ if (mode === 'hang') {
   ];
   if (mode === 'duplicate') suggestions[2] = suggestions[0];
   if (mode === 'short') suggestions.pop();
+  const selected = args.includes('--model') ? ' ' + args[args.indexOf('--model') + 1] : '';
+  const effort = args.find((a) => a.startsWith('model_reasoning_effort='));
+  const setting = effort ? ' ' + JSON.parse(effort.split('=')[1]) : '';
   if (mode !== 'missing')
     writeFileSync(
       args[args.indexOf('--output-last-message') + 1],
@@ -58,7 +81,8 @@ if (mode === 'hang') {
           ? JSON.stringify({ suggestions, unexpected: mode === 'extra' ? true : undefined })
           : JSON.stringify({
               suggestions,
-              markdown: mode === 'oversized' ? 'x'.repeat(210000) : 'Fixture answer',
+              markdown:
+                mode === 'oversized' ? 'x'.repeat(210000) : 'Fixture answer' + selected + setting,
               sources: [],
             }),
     );

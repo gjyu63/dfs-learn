@@ -27,6 +27,12 @@ test('Live browser acceptance with the installed Codex CLI', async ({ page }) =>
   expect(['codex', 'codex.js']).toContain(basename(info.file));
   expect(info.file).not.toBe(realpathSync('tests/fixtures/codex.mjs'));
   const model = process.env.DFS_LEARN_TEST_MODEL || null;
+  const reasoningEffort = process.env.DFS_LEARN_TEST_EFFORT || null;
+  async function selectModel() {
+    if (model) await page.getByLabel('Model', { exact: true }).selectOption(model);
+    if (reasoningEffort)
+      await page.getByLabel('Reasoning effort', { exact: true }).selectOption(reasoningEffort);
+  }
   const repo = limit === 4 ? fixture() : null;
   const home = temp(),
     started = Date.now();
@@ -54,6 +60,7 @@ test('Live browser acceptance with the installed Codex CLI', async ({ page }) =>
     expect(r.process?.finishedAt).toBeTruthy();
     expect(r.providerId).toBe('codex');
     expect(r.modelId).toBe(model);
+    expect(r.reasoningEffort).toBe(reasoningEffort);
     const rev = s.revisions.find((a) => a.runId === r.id)!;
     expect(rev.markdown.trim()).toBeTruthy();
     expect(rev.suggestions).toHaveLength(3);
@@ -74,10 +81,7 @@ test('Live browser acceptance with the installed Codex CLI', async ({ page }) =>
   }
   try {
     await page.goto(app.url);
-    if (model) {
-      await page.getByText('Preferences').click();
-      await page.getByLabel('Model', { exact: true }).fill(model);
-    }
+    await selectModel();
     await create(page, 'In two sentences, how does a stack differ from a queue?');
     const general = await completed('L01');
     await page.reload();
@@ -87,10 +91,7 @@ test('Live browser acceptance with the installed Codex CLI', async ({ page }) =>
     if (repo) {
       await page.getByText('New session', { exact: true }).click();
       await page.getByLabel('Workspace path').fill(repo.root);
-      if (model) {
-        await page.getByText('Preferences').click();
-        await page.getByLabel('Model', { exact: true }).fill(model);
-      }
+      await selectModel();
       page.once('dialog', async (d) => {
         if (d.message().includes(repo.root)) await d.accept();
         else await d.dismiss();
@@ -189,6 +190,7 @@ test('Live browser acceptance with the installed Codex CLI', async ({ page }) =>
       stagedTree: execFileSync('git', ['write-tree'], { encoding: 'utf8' }).trim(),
       version: info.version,
       model,
+      reasoningEffort,
       elapsedMs: Date.now() - started,
       invocations: runs.filter((r) => r.process).length,
       tests: repo ? ['L01', 'L02', 'L03', 'L04'] : ['L01'],

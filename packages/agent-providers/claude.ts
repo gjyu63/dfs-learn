@@ -1,3 +1,4 @@
+import { claudeModels } from './models.ts';
 import { execFile } from 'node:child_process';
 import {
   accessSync,
@@ -103,6 +104,9 @@ export class Claude implements AgentProvider {
     readonly home: string,
     readonly file?: string,
   ) {}
+  async listModels() {
+    return this.info ? claudeModels(this.info.file, protections) : [];
+  }
   async checkAvailability() {
     try {
       this.info = await diagnose(this.file);
@@ -151,6 +155,7 @@ export class Claude implements AgentProvider {
         '--json-schema',
         outputSchema(request.suggestionsOnly),
         ...(request.modelId ? ['--model', request.modelId] : []),
+        ...(request.reasoningEffort ? ['--effort', request.reasoningEffort] : []),
       ];
       const command = startCli(info.file, args, dir, cliEnv('claude'), request.prompt, signal);
       const { proc } = command;

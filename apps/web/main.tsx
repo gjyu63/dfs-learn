@@ -1,3 +1,4 @@
+import { ModelFields, effortLabel } from './ModelFields.tsx';
 import { WorkspaceField } from './WorkspaceField.tsx';
 import { Sources } from './Sources.tsx';
 import { usePassage } from './passage.ts';
@@ -8,6 +9,7 @@ import {
   suggestionsFor,
   run,
   session,
+  type ModelChoice,
   type Session,
   type Question,
 } from '../../packages/contracts/index.ts';
@@ -40,7 +42,7 @@ import 'highlight.js/styles/github-dark.css';
 import './style.css';
 const root = createRoot(document.getElementById('root')!);
 type Summary = { id: string; title: string };
-type Provider = { id: string; available: boolean; detail?: string };
+type Provider = { id: string; available: boolean; detail?: string; models: ModelChoice[] };
 function providerName(id: string) {
   return id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'Mock provider';
 }
@@ -59,11 +61,13 @@ function App({
   const [s, show] = useState(initial),
     [sessions, setSessions] = useState(list);
   const [options, setOptions] = useState(initialProviders);
+  const [composer, resetComposer] = useState(0);
   const [selected, setSelected] = useState(initialProviders[0].id);
   const provider = options.find((p) => p.id === (s?.providerId ?? selected)) ?? {
     id: s?.providerId ?? selected,
     available: false,
     detail: 'The saved provider is unavailable in this server mode.',
+    models: [],
   };
   const [checking, setChecking] = useState(false);
   async function checkProviders() {
@@ -256,7 +260,11 @@ function App({
         <span className="provider">
           {s && (
             <>
-              {providerName(s.providerId)} · {s.modelId || 'default'}
+              {providerName(s.providerId)} ·{' '}
+              {provider.models.find((m) => m.id === s.modelId)?.label ||
+                s.modelId ||
+                'Default model'}
+              {s.reasoningEffort && ' · ' + effortLabel(s.reasoningEffort) + ' effort'}
             </>
           )}
         </span>
@@ -265,6 +273,7 @@ function App({
           disabled={busy}
           onClick={() => {
             show(undefined);
+            resetComposer((value) => value + 1);
             setSelected(options[0].id);
             setFolderPath(undefined);
             configure(false);
@@ -296,12 +305,16 @@ function App({
           onSubmit={(e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);
+            const modelId = data.get('model') || null;
+            const reasoningEffort = data.get('reasoningEffort') || null;
+            const changed =
+              modelId !== s.modelId || reasoningEffort !== (s.reasoningEffort ?? null);
             change(
               'sessions/' + s.id,
               {
                 title: data.get('title'),
                 folder: data.get('folder'),
-                modelId: data.get('model') || null,
+                ...(changed && s.providerId !== 'mock' ? { modelId, reasoningEffort } : {}),
                 language: data.get('language') || null,
               },
               'PATCH',
@@ -316,10 +329,14 @@ function App({
             <LockKeyhole size={14} />
             {providerName(s.providerId)} · Fixed for this session
           </span>
-          <label>
-            Model
-            <input name="model" defaultValue={s.modelId || ''} />
-          </label>
+          {s.providerId !== 'mock' && (
+            <ModelFields
+              key={s.id}
+              models={provider.models}
+              modelId={s.modelId}
+              reasoningEffort={s.reasoningEffort}
+            />
+          )}
           <label>
             Language
             <input name="language" defaultValue={s.language || ''} />
@@ -363,6 +380,7 @@ function App({
                   folder: data.get('folder'),
                   providerId: provider.id,
                   modelId: data.get('model') || null,
+                  reasoningEffort: data.get('reasoningEffort') || null,
                   language: data.get('language') || null,
                 });
               }}
@@ -382,25 +400,27 @@ function App({
               />
               {options.length > 1 && (
                 <div className="providerRow">
-                  <div className="providerPicker" role="radiogroup" aria-label="Model provider">
-                    {options.map((item) => (
-                      <label key={item.id}>
-                        <input
-                          type="radio"
-                          name="provider"
-                          value={item.id}
-                          checked={selected === item.id}
-                          disabled={busy}
-                          onChange={() => setSelected(item.id)}
-                        />
-                        <span>{providerName(item.id)}</span>
-                      </label>
-                    ))}
+                  <div className="providerSwitch">
+                    <small>
+                      <LockKeyhole size={12} /> Provider · fixed at start
+                    </small>
+                    <div className="providerPicker" role="radiogroup" aria-label="Model provider">
+                      {options.map((item) => (
+                        <label key={item.id}>
+                          <input
+                            type="radio"
+                            name="provider"
+                            value={item.id}
+                            checked={selected === item.id}
+                            disabled={busy}
+                            onChange={() => setSelected(item.id)}
+                          />
+                          <span>{providerName(item.id)}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
-                  <small>
-                    <LockKeyhole size={13} />
-                    Fixed after you start
-                  </small>
+                  <ModelFields key={composer + selected} models={provider.models} />
                 </div>
               )}
               <div className="row">
@@ -409,12 +429,6 @@ function App({
                     <Settings2 />
                     Preferences
                   </summary>
-                  <input
-                    key={selected}
-                    name="model"
-                    aria-label="Model"
-                    placeholder="Default model"
-                  />
                   <input name="language" aria-label="Language" placeholder="Answer language" />
                 </details>
                 <button

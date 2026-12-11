@@ -116,12 +116,11 @@ test('Choose a provider once, preserve it across sessions, and reject overrides'
   try {
     await page.goto(app.url);
     await expect(codex).toBeChecked();
-    await page.getByText('Preferences', { exact: true }).click();
     const model = page.getByLabel('Model', { exact: true });
-    await model.fill('codex-model');
+    await model.selectOption('codex-model');
     await claude.check();
     await expect(model).toHaveValue('');
-    await model.fill('sonnet');
+    await model.selectOption('sonnet');
     await page.getByLabel('Workspace path').fill(project);
     page.once('dialog', (d) => d.accept());
     await create(page, 'Claude lesson');
@@ -207,5 +206,115 @@ test('Unavailable Claude never falls back to Codex and can be checked again', as
   } finally {
     await app.stop();
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('Model and effort follow the provider, persist, and apply to future runs', async ({
+  page,
+}) => {
+  const home = temp();
+  const app = await serve(home, {
+    DFS_PROVIDER: 'codex',
+    DFS_CODEX_BIN: resolve('tests/fixtures/codex.mjs'),
+    DFS_CLAUDE_BIN: resolve('tests/fixtures/claude.mjs'),
+  });
+  const model = page.getByLabel('Model', { exact: true });
+  const effort = page.getByLabel('Reasoning effort', { exact: true });
+  try {
+    await page.goto(app.url);
+    await model.selectOption('codex-model');
+    await effort.selectOption('ultra');
+    await page.getByText('New session', { exact: true }).click();
+    await expect(model).toHaveValue('');
+    await expect(effort).toHaveValue('');
+    await model.selectOption('codex-model');
+    await effort.selectOption('xhigh');
+    await page.getByRole('radio', { name: 'Claude' }).check();
+    await expect(model).toHaveValue('');
+    await expect(effort).toHaveValue('');
+    await expect(model.locator('[value="codex-model"]')).toHaveCount(0);
+    await model.selectOption('opus');
+    await effort.selectOption('max');
+    await model.selectOption('haiku');
+    await expect(effort).toBeDisabled();
+    await expect(effort).toHaveValue('');
+    await model.selectOption('opus');
+    await effort.selectOption('max');
+    await create(page, 'Claude model');
+    await expect(page.locator('article')).toHaveText('Claude fixture opus max');
+    await page.reload();
+    await page.getByTitle('Session settings').click();
+    await expect(model).toHaveValue('opus');
+    await expect(effort).toHaveValue('max');
+    await model.selectOption('sonnet');
+    await expect(effort).toHaveValue('');
+    await expect(effort.locator('[value="max"]')).toHaveCount(0);
+    await effort.selectOption('high');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.provider')).toContainText('High effort');
+    await page.getByText('Regenerate', { exact: true }).click();
+    await expect(page.locator('article')).toHaveText('Claude fixture sonnet high');
+    const s = await snapshot(page);
+    expect(s.runs.map((r) => [r.providerId, r.modelId, r.reasoningEffort])).toEqual([
+      ['claude', 'opus', 'max'],
+      ['claude', 'sonnet', 'high'],
+    ]);
+    await page.getByText('New session', { exact: true }).click();
+    await expect(model).toHaveValue('');
+    await expect(effort).toHaveValue('');
+    await model.selectOption('codex-model');
+    await effort.selectOption('xhigh');
+    await create(page, 'Codex model');
+    await expect(page.locator('article')).toHaveText('Fixture answer codex-model xhigh');
+    const codex = await snapshot(page);
+    const { origin } = new URL(app.url);
+    const catalog = await page.request.get(origin + '/api/v1/providers');
+    expect(await catalog.text()).not.toMatch(/PRIVATE|hidden/);
+    const update = (data: object, create = false) =>
+      page.request.fetch(origin + '/api/v1/sessions' + (create ? '' : '/' + codex.id), {
+        method: create ? 'POST' : 'PATCH',
+        headers: { Origin: origin, 'Idempotency-Key': crypto.randomUUID() },
+        data,
+      });
+    expect(
+      (await update({ question: 'wrong', providerId: 'codex', modelId: 'sonnet' }, true)).status(),
+    ).toBe(400);
+    expect((await update({ modelId: 'opus' })).status()).toBe(400);
+    expect((await update({ modelId: 'codex-small', reasoningEffort: 'xhigh' })).status()).toBe(400);
+    expect((await update({ modelId: 'codex-small' })).ok()).toBeTruthy();
+    expect((await snapshot(page)).reasoningEffort).toBeNull();
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true });
+  }
+});
+
+test('A title edit preserves default-model effort when the provider is offline', async ({
+  page,
+}) => {
+  const home = temp();
+  const s = createSession({
+    question: 'Keep my effort',
+    providerId: 'claude',
+    reasoningEffort: 'high',
+  });
+  const db = database(home);
+  new Store(db).save(s);
+  db.close();
+  const app = await serve(home, {
+    DFS_PROVIDER: 'codex',
+    DFS_CODEX_BIN: resolve('tests/fixtures/codex.mjs'),
+  });
+  try {
+    await page.goto(app.url);
+    await page.getByTitle('Session settings').click();
+    await expect(page.getByLabel('Reasoning effort')).toHaveValue('high');
+    await page.getByLabel('Title', { exact: true }).fill('New title');
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(async () => (await snapshot(page)).title).toBe('New title');
+    expect((await snapshot(page)).reasoningEffort).toBe('high');
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true });
   }
 });

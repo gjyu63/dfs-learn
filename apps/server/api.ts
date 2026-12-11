@@ -51,6 +51,7 @@ export function api(store: Store, manager: Manager) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = createSession(c.create.parse(req.body));
+        manager.validateModel(s);
         return { s, nodeId: s.rootNodeId, kind: 'explain' };
       }),
     ),
@@ -145,6 +146,13 @@ export function api(store: Store, manager: Manager) {
             );
           manager.spaces.get(changes.workspaceId);
         }
+        const modelChanged = 'modelId' in changes && changes.modelId !== s.modelId;
+        if (modelChanged && !('reasoningEffort' in changes)) changes.reasoningEffort = null;
+        if (
+          modelChanged ||
+          ('reasoningEffort' in changes && changes.reasoningEffort !== (s.reasoningEffort ?? null))
+        )
+          manager.validateModel({ ...s, ...changes });
         Object.assign(s, changes);
       }),
     ),
