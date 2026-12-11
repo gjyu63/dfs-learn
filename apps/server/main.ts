@@ -1,3 +1,4 @@
+import { Workspaces } from './workspaces.ts';
 import { recover } from './recovery.ts';
 import { Manager } from './manager.ts';
 import { Codex } from '../../packages/agent-providers/codex.ts';
@@ -65,7 +66,7 @@ app.use('/api/v1', (req, res, next) => {
 app.get('/api/v1/providers', async (_, res) => res.json([{ id: provider.id, ...available }]));
 const store = new Store(db);
 const lease = recover(home, store);
-const manager = new Manager(store, provider);
+const manager = new Manager(store, provider, new Workspaces(db, home));
 app.use('/api/v1', api(store, manager));
 app.use(errors);
 const server = app.listen(Number(process.env.PORT || 0), '127.0.0.1', () => {

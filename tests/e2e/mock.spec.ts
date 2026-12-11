@@ -201,3 +201,44 @@ test('M10 • same-origin authentication, duplicate requests and inert HTML', as
     rmSync(home, { recursive: true });
   }
 });
+import { fixture } from '../fixtures/repo.ts';
+import { symlinkSync, appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+test('M09 • approve a folder, inspect and recheck references', async ({ page }) => {
+  const home = temp(),
+    repo = fixture(),
+    app = await serve(home);
+  symlinkSync(join(home, 'learning.sqlite'), join(repo.root, 'src/link.ts'));
+  page.on('dialog', (d) => d.accept());
+  try {
+    await page.goto(app.url);
+    await page.getByLabel('Workspace path').fill(repo.root);
+    await create(page, 'A project');
+    await expect(page.locator('.sources p')).toHaveCount(4);
+    const button = page.getByRole('button', { name: /src\/policy.ts/ });
+    await button.click();
+    await expect(page.locator('.sources pre')).toContainText(repo.marker);
+    const s = await snapshot(page);
+    for (const i of [1, 2, 3, 4])
+      expect(
+        (
+          await page.request.get(
+            new URL('/api/v1/revisions/' + s.revisions[0].id + '/sources/' + i, app.url).href,
+          )
+        ).status(),
+      ).toBe(400);
+    appendFileSync(join(repo.root, 'src/policy.ts'), '// changed\n');
+    await button.click();
+    await expect(page.getByText(/Stale source/)).toBeVisible();
+    await page.getByTitle('Session settings').click();
+    await page.locator('.settings input[name=folder]').fill('');
+    await page.getByText('Save', { exact: true }).click();
+    await expect(page.locator('.directory')).toHaveCount(0);
+    await button.click();
+    await expect(page.locator('.sources pre')).toContainText(repo.marker);
+  } finally {
+    await app.stop();
+    repo.cleanup();
+    rmSync(home, { recursive: true });
+  }
+});

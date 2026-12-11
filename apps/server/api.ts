@@ -23,6 +23,23 @@ export const errors: ErrorRequestHandler = (e, _req, res, _next) => {
 export function api(store: Store, manager: Manager) {
   const router = Router();
 
+  router.get('/workspaces', (_, res) =>
+    res.json(store.db.prepare('SELECT * FROM workspaces ORDER BY approvedAt DESC').all()),
+  );
+  router.post('/workspaces', (req, res) => {
+    const { path, approved } = z
+      .strictObject({ path: z.string().min(1).max(4096), approved: z.boolean() })
+      .parse(req.body);
+    res.json(manager.spaces.register(path, approved));
+  });
+  router.get('/revisions/:id/sources/:index', (req, res) => {
+    const s = store.get(store.lookup(req.params.id, 'revisions'));
+    const revision = s.revisions.find((a) => a.id === req.params.id)!;
+    live(s, revision.nodeId);
+    res.json(
+      manager.spaces.open(revision, z.coerce.number().int().nonnegative().parse(req.params.index)),
+    );
+  });
   router.get('/sessions', (_, res) => res.json(store.list()));
   router.post('/sessions', (req, res) =>
     res.json(
@@ -87,7 +104,18 @@ export function api(store: Store, manager: Manager) {
   router.get('/sessions/:id', (req, res) => res.json(store.get(req.params.id)));
   router.patch('/sessions/:id', (req, res) =>
     res.json(
-      store.edit(req.params.id, (s) => Object.assign(s, c.settings.partial().parse(req.body))),
+      store.edit(req.params.id, (s) => {
+        const changes = c.settings.partial().parse(req.body);
+        if ('workspaceId' in changes && changes.workspaceId !== s.workspaceId) {
+          if (s.runs.some(active))
+            throw new Problem(
+              'Wait for active runs or cancel them before changing workspace.',
+              409,
+            );
+          manager.spaces.get(changes.workspaceId);
+        }
+        Object.assign(s, changes);
+      }),
     ),
   );
   router.post('/sessions/:id/select', (req, res) =>

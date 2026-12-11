@@ -18,11 +18,12 @@ export function live(s: Session, id: string) {
 }
 export function createSession(
   input: Pick<Session, 'providerId'> &
-    Partial<Pick<Session, 'title' | 'modelId' | 'language'>> & { question: string },
+    Partial<Pick<Session, 'title' | 'workspaceId' | 'modelId' | 'language'>> & { question: string },
 ): Session {
   const s: Session = {
     id: uuid(),
     title: input.title || input.question.slice(0, 100).trim(),
+    workspaceId: input.workspaceId ?? null,
     modelId: input.modelId ?? null,
     language: input.language ?? null,
     providerId: input.providerId,
@@ -69,6 +70,7 @@ export function enqueue(s: Session, nodeId: string, kind: Run['kind'] = 'explain
     kind,
     providerId: s.providerId,
     modelId: s.modelId,
+    workspaceId: s.workspaceId ?? null,
     state: 'queued',
     message: 'Queued',
     startedAt: null,
@@ -81,7 +83,14 @@ export function enqueue(s: Session, nodeId: string, kind: Run['kind'] = 'explain
 export function finish(s: Session, run: Run, answer: Pick<Revision, 'markdown' | 'sources'>) {
   if (run.state !== 'running') return;
   const n = live(s, run.nodeId);
-  const rev = { id: uuid(), nodeId: n.id, runId: run.id, createdAt: now(), ...answer };
+  const rev = {
+    workspaceId: run.workspaceId ?? null,
+    id: uuid(),
+    nodeId: n.id,
+    runId: run.id,
+    createdAt: now(),
+    ...answer,
+  };
   s.revisions.push(rev);
   n.currentAnswerRevisionId = rev.id;
   n.updatedAt = now();

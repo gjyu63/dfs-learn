@@ -1,3 +1,4 @@
+import { Sources } from './Sources.tsx';
 import { usePassage } from './passage.ts';
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -50,14 +51,46 @@ function App({
     [error, warn] = useState('');
   const [question, ask] = useState(''),
     [follow, draft] = useState('');
+  const [attached, attach] = useState<Question['parentAnchor']>();
   const [chosen, choose] = useState<string>();
   const [returned, returnFrom] = useState<string>();
+  const [workspaces, recent] = useState<{ id: string; canonicalPath: string }[]>([]);
+  useEffect(() => {
+    api('workspaces')
+      .then(recent)
+      .catch((e) => warn(e.message));
+  }, [s?.workspaceId]);
+  const workspace = workspaces.find((w) => w.id === s?.workspaceId)?.canonicalPath;
   const [settings, configure] = useState(false);
   async function change(path: string, body?: unknown, method?: string) {
     if (busy) return;
     lock(true);
     warn('');
     try {
+      if (body && typeof body === 'object' && 'folder' in body) {
+        const { folder, ...data } = body;
+        const raw = String(folder || '').trim();
+        let workspaceId = s?.workspaceId ?? null;
+        if (raw !== (workspace || '')) {
+          if (raw) {
+            const check = await api('workspaces', { path: raw, approved: false });
+            if (
+              !confirm(
+                'Approve this trusted folder for read-only learning?\n\n' +
+                  check.canonicalPath +
+                  '\n\nSource excerpts may be sent to the model service. Read access is not limited to this folder. Use only reviewed repositories and local configurations.',
+              )
+            )
+              return;
+            workspaceId = (await api('workspaces', { path: check.canonicalPath, approved: true }))
+              .id;
+          } else {
+            if (!confirm('Disconnect this workspace for future questions?')) return;
+            workspaceId = null;
+          }
+        }
+        body = { ...data, workspaceId };
+      }
       const result = await api(path, body, method);
       const next = result.runId
         ? session.parse(await api('sessions/' + result.sessionId))
@@ -71,6 +104,7 @@ function App({
       if (result.runId) choose(undefined);
       show(next);
       draft('');
+      attach(null);
       ask('');
       configure(false);
       if (next) localStorage.setItem('session', next.id);
@@ -133,6 +167,11 @@ function App({
   }
   return (
     <>
+      <datalist id="folders">
+        {workspaces.map((w) => (
+          <option key={w.id} value={w.canonicalPath} />
+        ))}
+      </datalist>
       <header>
         <div className="brand">
           <b>
@@ -199,6 +238,7 @@ function App({
               'sessions/' + s.id,
               {
                 title: data.get('title'),
+                folder: data.get('folder'),
                 modelId: data.get('model') || null,
                 language: data.get('language') || null,
               },
@@ -217,6 +257,16 @@ function App({
           <label>
             Language
             <input name="language" defaultValue={s.language || ''} />
+          </label>
+          <label>
+            Workspace
+            <input
+              name="folder"
+              key={workspace}
+              defaultValue={workspace || ''}
+              list="folders"
+              placeholder="No workspace"
+            />
           </label>
           <button className="primary">Save</button>
           <button
@@ -249,6 +299,7 @@ function App({
                 const data = new FormData(e.currentTarget);
                 change('sessions', {
                   question,
+                  folder: data.get('folder'),
                   providerId: provider.id,
                   modelId: data.get('model') || null,
                   language: data.get('language') || null,
@@ -263,6 +314,15 @@ function App({
                 value={question}
                 onChange={(e) => ask(e.target.value)}
               />
+              <label className="folder">
+                <FolderOpen size={17} />
+                <input
+                  list="folders"
+                  aria-label="Workspace path"
+                  name="folder"
+                  placeholder="Workspace path (optional)"
+                />
+              </label>
               <div className="row">
                 <details>
                   <summary>
@@ -309,6 +369,11 @@ function App({
             undo={(id) => change('deletions/' + id + '/restore', {})}
           />
           <section>
+            {workspace && (
+              <div className="directory" title={workspace}>
+                <FolderOpen size={14} /> {workspace}
+              </div>
+            )}
             <nav>
               {path.map((x, i) => (
                 <React.Fragment key={x.id}>
@@ -413,23 +478,48 @@ function App({
                     {answer?.markdown}
                   </Markdown>
                 </article>
+                {answer && (
+                  <Sources
+                    key={answer.id}
+                    answer={answer}
+                    ask={(text) => change(branch + '/children', { question: text })}
+                  />
+                )}
               </div>
             </div>
             <div className="bottom">
-              {selection && (
-                <button
-                  className="askAbout"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() =>
-                    change(branch + '/children', {
-                      question:
-                        'Explain this passage in more depth: “' + selection.selectedText + '”',
-                      anchor: selection,
-                    })
-                  }
-                >
-                  Ask about this
+              {attached && (
+                <button className="askAbout" onClick={() => attach(null)}>
+                  Remove passage · {attached.selectedText.slice(0, 46)}
                 </button>
+              )}
+              {selection && (
+                <div className="row">
+                  <button
+                    className="askAbout"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      attach(selection);
+                      getSelection()?.removeAllRanges();
+                      document.querySelector<HTMLInputElement>('.follow input')?.focus();
+                    }}
+                  >
+                    Attach passage
+                  </button>
+                  <button
+                    className="askAbout"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() =>
+                      change(branch + '/children', {
+                        question:
+                          'Explain this passage in more depth: “' + selection.selectedText + '”',
+                        anchor: selection,
+                      })
+                    }
+                  >
+                    Ask about this
+                  </button>
+                </div>
               )}
               <div className="actions">
                 {n.parentId && (
@@ -460,7 +550,7 @@ function App({
                 className="follow"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  change(branch + '/children', { question: follow });
+                  change(branch + '/children', { question: follow, anchor: attached || undefined });
                 }}
               >
                 <input

@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 const migrations = [
   `CREATE TABLE sessions(id TEXT PRIMARY KEY, data TEXT NOT NULL);
  CREATE TABLE requests(id TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);`,
+  `CREATE TABLE workspaces(id TEXT PRIMARY KEY,canonicalPath TEXT UNIQUE NOT NULL,approvedAt TEXT NOT NULL);`,
 ];
 export function transaction<T>(db: DatabaseSync, action: () => T) {
   db.exec('BEGIN IMMEDIATE');

@@ -607,3 +607,38 @@ pre code.hljs {
 .askAbout {
   margin: 0 auto;
 }
+.folder,
+.directory {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 10px;
+  min-width: 0;
+}
+.folder input {
+  width: 100%;
+  min-width: 0;
+}
+.directory {
+  padding: 6px 5% 0;
+  white-space: nowrap;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.sources {
+  padding: 14px;
+  background: #f7f6fc;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.sources button {
+  color: var(--accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sources p {
+  color: var(--muted);
+  padding: 5px;
+}

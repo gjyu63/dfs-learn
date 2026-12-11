@@ -1,3 +1,4 @@
+import type { Workspaces } from './workspaces.ts';
 import { EventEmitter } from 'node:events';
 import { build } from '../../packages/context-builder/index.ts';
 import { createHash } from 'node:crypto';
@@ -38,6 +39,7 @@ export class Manager {
   constructor(
     readonly store: Store,
     readonly provider: AgentProvider,
+    readonly spaces: Workspaces,
   ) {}
   submit(
     key: string | undefined,
@@ -67,7 +69,13 @@ export class Manager {
       this.store.db
         .prepare('INSERT INTO requests VALUES(?,?,?)')
         .run(id, digest, JSON.stringify(result));
-      const req = { runId: run.id, prompt, modelId: s.modelId, workspacePath: null, timeoutMs };
+      const req = {
+        runId: run.id,
+        prompt,
+        modelId: s.modelId,
+        workspacePath: this.spaces.get(s.workspaceId),
+        timeoutMs,
+      };
       const controller = new AbortController();
       this.controllers.set(run.id, controller);
       this.tail = this.tail
@@ -117,6 +125,14 @@ export class Manager {
       change((r) =>
         Object.assign(r, { state: 'failed', errorCode: code, message, finishedAt: now() }),
       );
+    if (req.workspacePath) {
+      try {
+        if (this.spaces.validate(req.workspacePath) !== req.workspacePath) throw Error();
+      } catch {
+        fail('workspace', 'Workspace is no longer available. Review session settings.');
+        return;
+      }
+    }
     if (this.provider.id === 'codex' && ++this.count > maxRuns) {
       fail('limit', 'Configured generation limit reached.');
       return;
@@ -151,7 +167,10 @@ export class Manager {
           usage = terminal.usage;
         change((r, s) => {
           r.usage = usage;
-          finish(s, r, result);
+          finish(s, r, {
+            markdown: result.markdown,
+            sources: result.sources.map((ref) => this.spaces.verify(r.workspaceId, ref)),
+          });
         });
       } else if (terminal?.type === 'failed') fail(terminal.code, terminal.message);
       else if (terminal?.type === 'cancelled') this.cancel(id);

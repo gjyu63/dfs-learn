@@ -36,7 +36,7 @@ export function build(s: Session, run: Run, cap = Number(process.env.DFS_PROMPT_
     priorRevisionId: synth ? n.currentAnswerRevisionId : null,
     anchor: n.parentAnchor ?? null,
     language: s.language,
-    workspaceId: null,
+    workspaceId: s.workspaceId ?? null,
     truncated: [] as string[],
   };
   const excerpts: { id: string; value: string; priority: number }[] = [];
@@ -49,7 +49,9 @@ export function build(s: Session, run: Run, cap = Number(process.env.DFS_PROMPT_
   const context = {
     rootObjective: s.nodes[0].question,
     language: s.language || 'match current question',
-    workspace: 'none',
+    workspace: s.workspaceId
+      ? 'Approved trusted repository in the working directory. Inspect source, quote exact requested constants and provide a separate reference for each relevant file including declarations.'
+      : 'none',
     path: path.map((p, i) => ({
       question: p.question,
       excerpt: include(p, ancestors[i].revisionId, i + 1),

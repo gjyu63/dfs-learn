@@ -16,6 +16,7 @@ export const id = z.uuid();
 export const question = z.string().trim().min(1).max(5000);
 export const state = z.enum(['unresolved', 'resolved', 'blackbox']);
 export const settings = z.strictObject({
+  workspaceId: id.nullish(),
   title: z.string().trim().min(1).max(150),
   modelId: z
     .string()
@@ -57,13 +58,26 @@ const node = z.object({
   deletionGroupId: id.nullable(),
   ...timestamps,
 });
-export const revision = answer.extend({ id, nodeId: id, runId: id, createdAt: z.string() });
+export const revision = answer.extend({
+  workspaceId: id.nullish(),
+  sources: z.array(
+    source.extend({
+      status: z.enum(['verified', 'stale', 'unverified']).optional(),
+      contentHash: z.string().nullish(),
+    }),
+  ),
+  id,
+  nodeId: id,
+  runId: id,
+  createdAt: z.string(),
+});
 export const run = z.object({
   id,
   nodeId: id,
   sessionId: id,
   providerId: z.string(),
   modelId: z.string().nullable(),
+  workspaceId: id.nullish(),
   contextManifest: manifest.optional(),
   kind: z.enum(['explain', 'regenerate', 'synthesize']),
   state: z.enum(['queued', 'running', 'completed', 'cancelled', 'failed', 'interrupted']),
