@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -79,7 +79,8 @@ test('Agency CP isolates each headless run and only commits a validated response
 });
 
 test('the workspace reader only exposes directory listings and permitted source excerpts', async () => {
-  const project = temp(),
+  // Match workspace approval even when the OS temp directory is a symlink.
+  const project = realpathSync.native(temp()),
     caller = temp();
   const client = new Client({ name: 'fixture', version: '1' });
   try {
