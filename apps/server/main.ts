@@ -39,7 +39,7 @@ app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.set({
     'Content-Security-Policy':
-      "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Cache-Control': 'no-store',
@@ -56,7 +56,14 @@ app.use(express.static(resolve(import.meta.dirname, '../web/dist')));
 app.use(
   '/api/v1',
   (req, res, next) => {
-    if (req.method !== 'GET' && (req.headers.origin !== origin || !req.is('application/json')))
+    if (
+      req.method !== 'GET' &&
+      (req.headers.origin !== origin ||
+        !(
+          req.is('application/json') ||
+          (req.method === 'POST' && req.path === '/books' && req.is('application/pdf'))
+        ))
+    )
       return res.sendStatus(403);
     next();
   },

@@ -16,6 +16,9 @@ import {
 import { api } from './api.ts';
 import { Tree, Status } from './Tree.tsx';
 import {
+  BookOpen,
+  MessageSquare,
+  FileUp,
   ArrowRight,
   ArrowUpRight,
   CornerDownRight,
@@ -39,6 +42,7 @@ import highlight from 'rehype-highlight';
 import 'katex/dist/katex.min.css';
 import 'highlight.js/styles/github-dark.css';
 import './style.css';
+const BookReader = React.lazy(() => import('./BookReader.tsx'));
 const root = createRoot(document.getElementById('root')!);
 type Summary = { id: string; title: string };
 type Provider = { id: string; available: boolean; detail?: string; models: ModelChoice[] };
@@ -60,6 +64,16 @@ function App({
   pending?: { workspace?: string; question?: string };
   list: Summary[];
 }) {
+  const [reading, setReading] = useState(false);
+  const [file, setFile] = useState<File>();
+  function chooseBook(value?: File) {
+    if (!value) return;
+    warn('');
+    if (value.size > 100 * 1024 * 1024 || !value.name.toLowerCase().endsWith('.pdf')) {
+      setFile(undefined);
+      warn('Choose a PDF up to 100 MB.');
+    } else setFile(value);
+  }
   const [folderPath, setFolderPath] = useState(pending?.workspace);
   const [s, show] = useState(initial),
     [sessions, setSessions] = useState(list);
@@ -147,6 +161,8 @@ function App({
       const target = next?.runs.find((r) => r.id === result.runId)?.suggestionTarget;
       if (result.runId) choose(target);
       show(next);
+      setReading(false);
+      setFile(undefined);
       if (!next) setSelected(options[0].id);
       setFolderPath(undefined);
       if (!target) {
@@ -271,6 +287,8 @@ function App({
           disabled={busy}
           onClick={() => {
             show(undefined);
+            setReading(false);
+            setFile(undefined);
             resetComposer((value) => value + 1);
             setSelected(options[0].id);
             setFolderPath(undefined);
@@ -311,7 +329,7 @@ function App({
               'sessions/' + s.id,
               {
                 title: data.get('title'),
-                folder: data.get('folder'),
+                ...(!s.book ? { folder: data.get('folder') } : {}),
                 ...(changed && s.providerId !== 'mock' ? { modelId, reasoningEffort } : {}),
                 language: data.get('language') || null,
               },
@@ -339,11 +357,13 @@ function App({
             Language
             <input name="language" defaultValue={s.language || ''} />
           </label>
-          <WorkspaceField
-            value={folderPath ?? workspace ?? ''}
-            onChange={setFolderPath}
-            recent={workspaces}
-          />
+          {!s.book && (
+            <WorkspaceField
+              value={folderPath ?? workspace ?? ''}
+              onChange={setFolderPath}
+              recent={workspaces}
+            />
+          )}
           <button className="primary">Save</button>
           <button
             type="button"
@@ -361,35 +381,76 @@ function App({
         <main className="welcome">
           <div className="intro">
             <h1>What do you want to understand?</h1>
-            <p>Start with a question. Follow each idea as deep as you like.</p>
+            <p>
+              {reading
+                ? 'Open a book on this computer and pick up where you left off.'
+                : 'Start with a question. Follow each idea as deep as you like.'}
+            </p>
+            <div className="modeSwitch" role="group" aria-label="Learning mode">
+              <button disabled={busy} aria-pressed={!reading} onClick={() => setReading(false)}>
+                <MessageSquare /> Ask a question
+              </button>
+              <button disabled={busy} aria-pressed={reading} onClick={() => setReading(true)}>
+                <BookOpen /> Read a PDF
+              </button>
+            </div>
             <form
               className="composer"
               onSubmit={(e) => {
                 e.preventDefault();
                 const data = new FormData(e.currentTarget);
-                change('sessions', {
-                  question,
-                  folder: data.get('folder'),
+                const prefs = {
                   providerId: provider.id,
                   modelId: data.get('model') || null,
                   reasoningEffort: data.get('reasoningEffort') || null,
                   language: data.get('language') || null,
-                });
+                };
+                if (reading && file)
+                  change('books', { file, settings: { ...prefs, name: file.name } });
+                else if (!reading)
+                  change('sessions', { ...prefs, question, folder: data.get('folder') });
               }}
             >
-              <textarea
-                aria-label="Root question"
-                autoFocus
-                maxLength={5000}
-                placeholder="Ask a question…"
-                value={question}
-                onChange={(e) => ask(e.target.value)}
-              />
-              <WorkspaceField
-                value={folderPath ?? ''}
-                onChange={setFolderPath}
-                recent={workspaces}
-              />
+              {reading ? (
+                <label
+                  className="bookDrop"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    chooseBook(e.dataTransfer.files[0]);
+                  }}
+                >
+                  <FileUp size={28} />
+                  <strong>{file?.name || 'Drop a PDF here or browse'}</strong>
+                  <small>
+                    {file
+                      ? (file.size / 1024 / 1024).toFixed(2) + ' MB · Choose another PDF'
+                      : 'Up to 100 MB · A local copy is saved with this session'}
+                  </small>
+                  <input
+                    aria-label="PDF book"
+                    type="file"
+                    accept=".pdf,application/pdf"
+                    onChange={(e) => chooseBook(e.target.files?.[0])}
+                  />
+                </label>
+              ) : (
+                <>
+                  <textarea
+                    aria-label="Root question"
+                    autoFocus
+                    maxLength={5000}
+                    placeholder="Ask a question…"
+                    value={question}
+                    onChange={(e) => ask(e.target.value)}
+                  />
+                  <WorkspaceField
+                    value={folderPath ?? ''}
+                    onChange={setFolderPath}
+                    recent={workspaces}
+                  />
+                </>
+              )}
               {options.length > 1 && (
                 <div className="providerRow">
                   <div className="providerSwitch">
@@ -425,33 +486,41 @@ function App({
                 </details>
                 <button
                   className="primary"
-                  disabled={busy || !question.trim() || !provider.available}
+                  disabled={busy || (reading ? !file : !question.trim() || !provider.available)}
                 >
-                  Start learning <ArrowRight />
+                  {reading ? 'Open book' : 'Start learning'} <ArrowRight />
                 </button>
               </div>
             </form>
-            <div className="ideas">
-              {[
-                'How does depth-first search work?',
-                'Why do we need an index in a database?',
-                'What is a Fourier transform?',
-              ].map((q) => (
-                <button key={q} onClick={() => ask(q)}>
-                  <ArrowUpLeft />
-                  {q}
-                </button>
-              ))}
-            </div>
+            {!reading && (
+              <div className="ideas">
+                {[
+                  'How does depth-first search work?',
+                  'Why do we need an index in a database?',
+                  'What is a Fourier transform?',
+                ].map((q) => (
+                  <button key={q} onClick={() => ask(q)}>
+                    <ArrowUpLeft />
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
             <small>
-              {provider.id === 'mock'
-                ? 'Mock mode uses a sample explanation for every question.'
-                : 'Starting a session uses your ' +
-                  providerName(provider.id) +
-                  ' account and may incur costs.'}
+              {reading
+                ? 'Reading is local. Opening a book uses no AI quota.'
+                : provider.id === 'mock'
+                  ? 'Mock mode uses a sample explanation for every question.'
+                  : 'Starting a session uses your ' +
+                    providerName(provider.id) +
+                    ' account and may incur costs.'}
             </small>
           </div>
         </main>
+      ) : s.book ? (
+        <React.Suspense fallback={<p className="bookLoading">Opening reader…</p>}>
+          <BookReader key={s.id} session={s} />
+        </React.Suspense>
       ) : (
         <main className="workspace" inert={busy}>
           <Tree

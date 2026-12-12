@@ -1,8 +1,22 @@
 export async function api(path: string, body?: unknown, method = body ? 'POST' : 'GET') {
+  const upload =
+    path === 'books' &&
+    body &&
+    typeof body === 'object' &&
+    'file' in body &&
+    body.file instanceof File &&
+    'settings' in body
+      ? { file: body.file, settings: body.settings }
+      : undefined;
   const res = await fetch('/api/v1/' + path, {
     method,
-    headers: { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    headers: upload
+      ? {
+          'Content-Type': 'application/pdf',
+          'X-Book-Settings': encodeURIComponent(JSON.stringify(upload.settings)),
+        }
+      : { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json' },
+    body: upload ? upload.file : JSON.stringify(body),
   });
   if (!res.ok)
     throw Error((await res.json().catch(() => null))?.error || 'Open a fresh link from DFS Learn.');

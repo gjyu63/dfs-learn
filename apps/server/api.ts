@@ -1,5 +1,6 @@
 import { Manager } from './manager.ts';
-import { Router, type ErrorRequestHandler } from 'express';
+import { transaction } from '../../packages/learning-core/db.ts';
+import { Router, raw, type ErrorRequestHandler } from 'express';
 import { z } from 'zod';
 import * as c from '../../packages/contracts/index.ts';
 import {
@@ -46,6 +47,51 @@ export function api(store: Store, manager: Manager) {
       manager.spaces.open(revision, z.coerce.number().int().nonnegative().parse(req.params.index)),
     );
   });
+  router.post(
+    '/books',
+    raw({ type: 'application/pdf', limit: '100mb', inflate: false }),
+    (req, res) => {
+      if (
+        !Buffer.isBuffer(req.body) ||
+        !req.body.subarray(0, 1024).includes('%PDF-') ||
+        !req.body.subarray(-4096).includes('%%EOF')
+      )
+        throw new Problem('Choose a valid PDF file.');
+      let input: unknown;
+      try {
+        input = JSON.parse(decodeURIComponent(req.get('X-Book-Settings') || ''));
+      } catch {
+        throw new Problem('Missing book settings.');
+      }
+      const { name, ...options } = c.bookSettings.parse(input);
+      if (!manager.availability.some((p) => p.id === options.providerId))
+        throw new Problem('Invalid provider.');
+      const s = createSession({ ...options, question: name });
+      s.book = { name };
+      manager.validateModel(s);
+      transaction(store.db, () => {
+        store.save(s);
+        store.db.prepare('INSERT INTO books VALUES (?,?)').run(s.id, req.body);
+      });
+      res.json(s);
+    },
+  );
+  router.get('/books/:id', (req, res) => {
+    const row = store.db.prepare('SELECT pdf FROM books WHERE sessionId=?').get(req.params.id);
+    if (!row) throw new Problem('Book unavailable.', 404);
+    res
+      .type('application/pdf')
+      .set('Content-Disposition', 'attachment')
+      .send(Buffer.from(row.pdf as Uint8Array));
+  });
+  router.patch('/books/:id/position', (req, res) => {
+    const position = c.viewpoint.parse(req.body);
+    store.edit(req.params.id, (s) => {
+      if (!s.book) throw new Problem('Book unavailable.', 404);
+      s.book.position = position;
+    });
+    res.json({});
+  });
   router.get('/sessions', (_, res) => res.json(store.list()));
   router.post('/sessions', (req, res) =>
     res.json(
@@ -60,6 +106,8 @@ export function api(store: Store, manager: Manager) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
+        if (s.book && req.params.id === s.rootNodeId)
+          throw new Problem('Select a passage in the book first.');
         const data = c.child.parse(req.body);
         const n = append(s, req.params.id, data.question);
         if (data.suggestionRevisionId) {
@@ -93,6 +141,8 @@ export function api(store: Store, manager: Manager) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
+        if (s.book && req.params.id === s.rootNodeId)
+          throw new Problem('Select a passage in the book first.');
         if (req.body.kind === 'suggest') {
           const { revisionId: target } = z
             .strictObject({ kind: z.literal('suggest'), revisionId: c.id })
@@ -138,6 +188,7 @@ export function api(store: Store, manager: Manager) {
     res.json(
       store.edit(req.params.id, (s) => {
         const changes = c.settings.partial().parse(req.body);
+        if (s.book && changes.workspaceId) throw new Problem('A book cannot use a workspace.');
         if ('workspaceId' in changes && changes.workspaceId !== s.workspaceId) {
           if (s.runs.some(active))
             throw new Problem(

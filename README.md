@@ -86,6 +86,10 @@ To switch projects in an existing session, open **Session settings**, choose a f
 
 **Your sessions live on your computer.** Your provider may send questions and source excerpts to its model service. Use only trusted repositories you're allowed to share. Read-only mode limits writes. The CLI may still read files outside the selected folder.
 
+## Read a PDF
+
+In **New session**, choose **Read a PDF**, drop in a book (up to 100 MB), pick a provider, and click **Open book**. Use the toolbar to search, browse thumbnails, or follow the book’s outline when available. Reading needs no model calls. DFS Learn saves a local copy and your reading position in the session database. Deleting the session removes that copy and leaves the original file alone.
+
 ## Come back later
 
 Double-click the launcher again and choose a saved session from the menu. Questions, answers, and progress are stored in `.dfs-learn` in your home folder.

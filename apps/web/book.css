@@ -1,0 +1,9 @@
+.bookReader {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.bookReader [role='alert'] {
+  position: absolute;
+  z-index: 2;
+}

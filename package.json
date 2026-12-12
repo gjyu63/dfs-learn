@@ -25,6 +25,7 @@
     "test:acceptance": "npm run build && npm test && npm run test:e2e:mock && npm run test:e2e:cli && npm run test:e2e:desktop && node tests/acceptance.mjs"
   },
   "dependencies": {
+    "@embedpdf/viewer-react": "3.6.0",
     "express": "5.3.0",
     "highlight.js": "11.12.0",
     "katex": "0.19.1",

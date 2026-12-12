@@ -143,7 +143,24 @@ export const run = z.object({
     .optional(),
   errorCode: z.string().nullable(),
 });
+export const bookSettings = create.omit({ question: true, workspaceId: true, title: true }).extend({
+  name: z.string().trim().min(1).max(255),
+});
+export const viewpoint = z.strictObject({
+  anchor: z.strictObject({
+    pageIndex: z.int().nonnegative(),
+    fractionX: z.number(),
+    fractionY: z.number(),
+  }),
+  zoom: z.union([
+    z.strictObject({ level: z.number().positive().max(64) }),
+    z.strictObject({ mode: z.enum(['automatic', 'fit-width', 'fit-page', 'fit-all']) }),
+    z.strictObject({ pageWidth: z.number().positive() }),
+    z.strictObject({ pageHeight: z.number().positive() }),
+  ]),
+});
 export const session = settings.extend({
+  book: z.object({ name: z.string(), position: viewpoint.optional() }).optional(),
   id,
   rootNodeId: id,
   activeNodeId: id,
