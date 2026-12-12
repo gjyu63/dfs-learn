@@ -14,7 +14,7 @@ Unlike a Socratic tutor, the system answers directly rather than requiring the l
 
 - The primary interaction surface is a local browser application. All learning actions occur there after launch.
 - The learning application, not the LLM, owns the tree, progress, navigation, persistence, and context assembly.
-- Choose Codex (default) or Claude Code in the browser when creating a session. Persist the provider ID for the whole tree. A later request cannot switch it. Mock mode runs separately for development and deterministic tests.
+- Choose Codex (default), Claude Code, or Agency CP in the browser when creating a session. Persist the provider ID for the whole tree. A later request cannot switch it. Mock mode runs separately for development and deterministic tests.
 - A portable Agent Skill and launcher CLI allow a coding agent, especially GitHub Copilot, to start a browser learning session. The agent invoking the skill and the agent generating explanations are independent: Copilot can launch a session backed by Codex.
 - The learner may optionally set a local folder as repository context. The coding agent reads and investigates that workspace; learning must not modify source code.
 - **Real-LLM browser E2E testing is mandatory**, in addition to deterministic mock E2E testing. A mock-only demonstration does not satisfy MVP acceptance.
@@ -98,6 +98,8 @@ flowchart TD
     Port --> Codex[Codex exec adapter]
     Port --> Claude[Claude Code adapter]
     Claude --> Workspace
+    Port --> Agency[Agency CP headless adapter]
+    Agency --> Workspace
     Port --> Mock[Mock adapter]
     Codex --> Workspace[Optional local workspace]
     Codex --> Model[Configured Codex model and authentication]
@@ -342,7 +344,11 @@ Use existing local Codex authentication by default. Do not request, copy, log, o
 
 Run the signed-in Claude Code CLI with `--print`, `--restricted`, `--strict-mcp-config`, `--permission-mode dontAsk`, `--no-session-persistence` and the same answer schema. Use a fresh temporary working directory. Only add an approved repository with read and search tools. Validate structured output and expose normalized events only. A provider failure must never trigger a fallback to another account.
 
-### 6.5 Mock and extension strategy
+### 6.5 Agency CP
+
+Run `agency cp` headlessly from an app-owned temporary directory with an empty Agency profile and a restricted tool list. Pass the learning context via stdin, validate the final JSON against the same answer or suggestions schema, and report errors without raw CLI output or provider fallback. An approved workspace grants read access, not trust in project configuration.
+
+### 6.6 Mock and extension strategy
 
 The mock provider implements exactly the same interface and can deterministically emit progress, snapshots, completion, errors, delays and cancellation. It must support controllable responses for deep branches and repository references. A separate fake Codex executable should exercise real process spawning and JSONL parsing without network access. These are different testing layers.
 

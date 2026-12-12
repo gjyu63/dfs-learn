@@ -40,7 +40,7 @@ export function recover(home: string, store: Store) {
   }
   for (const name of readdirSync(home))
     if (
-      /^dfs-(codex|claude)-run-[a-zA-Z0-9]{6}$/.test(name) &&
+      /^dfs-(codex|claude|agency)-run-[a-zA-Z0-9]{6}$/.test(name) &&
       existsSync(join(home, name, '.dfs-owned'))
     )
       rmSync(join(home, name), { force: true, recursive: true });

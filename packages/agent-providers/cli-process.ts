@@ -1,9 +1,9 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, realpathSync, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
 
 export const windows = process.platform === 'win32';
-export const cliEnv = (provider: 'codex' | 'claude') =>
+export const cliEnv = (provider: 'codex' | 'claude' | 'agency') =>
   Object.fromEntries([
     ['PATH', (process.env.PATH || '').split(delimiter).filter(isAbsolute).join(delimiter)],
     ...[
@@ -11,7 +11,7 @@ export const cliEnv = (provider: 'codex' | 'claude') =>
       'TMPDIR',
       'LANG',
       'USER',
-      provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
+      ...{ codex: ['CODEX_HOME'], claude: ['CLAUDE_CONFIG_DIR'], agency: [] }[provider],
       'SSL_CERT_FILE',
       ...(windows
         ? [
@@ -30,6 +30,25 @@ export const cliEnv = (provider: 'codex' | 'claude') =>
         : []),
     ].flatMap((key) => (process.env[key] ? [[key, process.env[key]!]] : [])),
   ]);
+
+export function findCli(name: string, override?: string, extraDirs: string[] = []) {
+  const setting = `DFS_${name.toUpperCase()}_BIN`;
+  if (override && !isAbsolute(override)) throw Error(`${setting} must be an absolute path.`);
+  const dirs = [...(process.env.PATH || '').split(delimiter), ...extraDirs];
+  const files = override
+    ? [override]
+    : dirs.filter(isAbsolute).map((dir) => join(dir, windows ? `${name}.exe` : name));
+  for (const candidate of files) {
+    try {
+      const file = realpathSync.native(candidate);
+      accessSync(file, constants.X_OK);
+      if (statSync(file).isFile()) return file;
+    } catch {
+      // Continue searching the remaining absolute PATH entries.
+    }
+  }
+  throw Error(`Install ${name} or set ${setting} to its executable.`);
+}
 
 export function outputSchema(suggestionsOnly = false) {
   const output = JSON.parse(

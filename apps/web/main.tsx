@@ -42,9 +42,13 @@ import './style.css';
 const root = createRoot(document.getElementById('root')!);
 type Summary = { id: string; title: string };
 type Provider = { id: string; available: boolean; detail?: string; models: ModelChoice[] };
-function providerName(id: string) {
-  return id === 'codex' ? 'Codex' : id === 'claude' ? 'Claude' : 'Mock provider';
-}
+const providerNames: Record<string, string> = {
+  codex: 'Codex',
+  claude: 'Claude',
+  agency: 'Agency CP',
+  mock: 'Mock provider',
+};
+const providerName = (id: string) => providerNames[id] ?? id;
 function App({
   initialProviders,
   initial,

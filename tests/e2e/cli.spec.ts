@@ -3,6 +3,32 @@ import { rmSync, symlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { serve, temp } from './server.ts';
 import { snapshot, create } from './helpers.ts';
+test('Agency CP is selectable and stays selected for follow-ups', async ({ page }) => {
+  const home = temp();
+  const app = await serve(home, {
+    DFS_PROVIDER: 'codex',
+    DFS_CODEX_BIN: resolve(home, 'no-codex'),
+    DFS_AGENCY_BIN: process.env.DFS_TEST_AGENCY_FIXTURE || resolve('tests/fixtures/agency.mjs'),
+    AGENCY_COPILOT_PATH:
+      process.env.DFS_TEST_AGENCY_FIXTURE || resolve('tests/fixtures/agency.mjs'),
+  });
+  try {
+    await page.goto(app.url);
+    await page.getByRole('radio', { name: 'Agency CP' }).check();
+    await page.getByLabel('Model', { exact: true }).fill('lesson-model');
+    await create(page, 'Agency lesson');
+    await expect(page.locator('article')).toHaveText('Agency fixture lesson-model');
+    await page.reload();
+    await page.locator('.suggestions button').first().click();
+    await expect(page.locator('.article h1')).toHaveText('Why this step?');
+    await expect(page.locator('article')).toHaveText('Agency fixture lesson-model');
+    expect((await snapshot(page)).runs.map((run) => run.providerId)).toEqual(['agency', 'agency']);
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('browser → server → controlled executable', async ({ page }) => {
   const home = temp(),
     app = await serve(home, {

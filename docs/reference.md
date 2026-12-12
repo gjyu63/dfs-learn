@@ -32,6 +32,12 @@ In **New session**, choose **Claude**. If the app was already running during log
 
 The adapter checks for [restricted mode](https://code.claude.com/docs/en/cli-reference) and [structured output](https://code.claude.com/docs/en/headless). It starts in a temporary directory, disables session persistence, hooks and slash commands, and uses strict MCP configuration. Only a session with an approved workspace enables the Read, Glob and Grep tools. The app validates citations against that workspace.
 
+## Use Agency CP
+
+Install Agency CLI and run `agency cp` in a terminal to install Copilot and complete sign-in. In **New session**, select **Agency CP**. DFS Learn checks both CLIs without installing an engine or making a model call. It uses `AGENCY_COPILOT_PATH` if set, otherwise the `AGENCY_COPILOT_VERSION` directory or newest installed stable version under `~/.copilot-cli`. Sign-in and quota errors are reported when you ask a question. Leave **Model** blank for the CLI default or enter an ID your account can use.
+
+Each answer uses one fresh headless invocation. DFS Learn passes the lesson context via stdin, uses an empty Agency profile, and does not give the model shell or write tools. Keep `DFS_LEARN_HOME` outside Git checkouts. For an approved workspace the provider enables file viewing and search. Paths containing permission-pattern characters such as `*` or `[` cannot be used with this provider. The CLI uses its own sign-in and may keep local logs; the Git account used to clone a repository does not select the model account.
+
 ## Try the demo
 
 The demo opens a separate library in `.dfs-learn-demo` in your home folder. It uses a fixed answer for every question. Run the first command to start it and the second when you're finished.
@@ -90,16 +96,17 @@ For a project installation, copy the folder to `.agents/skills/dfs-learn` or Cop
 
 ## Settings and troubleshooting
 
-Each new session defaults to **Codex**. Choose **Claude** before clicking **Start learning** to use Claude instead. All branches, retries and revisions use the saved provider. Start a new session to switch providers. Choose a **Model** and **Reasoning effort** below the provider, or leave either at its CLI default. Changing the model resets effort. Models without reported effort levels disable that menu. If the CLI cannot list models, you can still enter a model ID or leave it blank.
+Each new session defaults to **Codex**. Choose **Claude** or **Agency CP** before clicking **Start learning** to switch. All branches, retries and revisions use the saved provider. Start a new session to switch providers. Choose a **Model** and **Reasoning effort** below the provider, or leave either at its CLI default. Changing the model resets effort. Models without reported effort levels disable that menu. If the CLI cannot list models, you can still enter a model ID or leave it blank.
 
 Choose your answer language in **Preferences**. Use **Session settings** to rename a session, change its workspace, model, effort, or language, or delete the whole session. New model and effort choices apply to future requests. Queued runs and earlier revisions keep their original settings. Deleting a branch has an undo action. Deleting a session is permanent.
 
 | Environment variable | Default          | Purpose                                                                      |
 | -------------------- | ---------------- | ---------------------------------------------------------------------------- |
 | `DFS_LEARN_HOME`     | `~/.dfs-learn`   | Private SQLite data and server state                                         |
-| `DFS_PROVIDER`       | `codex`          | Normal mode offers both real providers. Use `mock` for demo answers only.    |
+| `DFS_PROVIDER`       | `codex`          | Normal mode offers all real providers. Use `mock` for demo answers only.     |
 | `DFS_NO_BROWSER`     | unset            | Set to `1` to print the private link without opening a browser               |
 | `DFS_CLAUDE_BIN`     | `claude` on PATH | Absolute path to Claude Code                                                 |
+| `DFS_AGENCY_BIN`     | `agency` on PATH | Absolute path to the Agency CLI executable                                   |
 | `DFS_CODEX_BIN`      | `codex` on PATH  | Absolute path to a trusted local executable                                  |
 | `DFS_TIMEOUT_MS`     | `180000`         | Maximum generation time in milliseconds                                      |
 | `DFS_PROMPT_LIMIT`   | `48000`          | Character budget for the assembled prompt. Older excerpts are clipped first. |
@@ -134,9 +141,13 @@ npm run test:e2e:cli
 
 Run `npm run test:e2e:desktop` to exercise the double-click launcher with a temporary data folder. The desktop workflow runs on macOS and Windows. The other suites use Unix fixtures.
 
+To check the installed Agency wrapper without spending model quota on macOS or Linux, set `DFS_TEST_REAL_AGENCY_BIN` to the absolute `agency` executable and run `npm test`. The wrapper launches a synthetic Copilot engine that checks the received permissions and echoes a fresh marker from stdin.
+
 Browser tests default to installed Google Chrome. To use bundled Chromium, run `npx playwright install chromium` and set `DFS_BROWSER=chromium`.
 
 ### Live acceptance
+
+To exercise the real Agency CP provider, set `DFS_LEARN_AGENCY_LIVE=1` and run `npm run test:e2e:agency`. This authorizes two launches: a grounded fixture question and a follow-up without the workspace. It uses your Agency account and may incur costs.
 
 To check Claude with two real launches against a temporary repository and a follow-up, use `DFS_LEARN_CLAUDE_LIVE=1 npm run test:e2e:claude` on macOS or Linux. This uses your signed-in Claude Code account and may incur costs.
 

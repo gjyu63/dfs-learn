@@ -3,6 +3,7 @@ import { Workspaces } from './workspaces.ts';
 import { recover } from './recovery.ts';
 import { Manager } from './manager.ts';
 import { Claude } from '../../packages/agent-providers/claude.ts';
+import { Agency } from '../../packages/agent-providers/agency.ts';
 import { Codex } from '../../packages/agent-providers/codex.ts';
 import { api, errors } from './api.ts';
 import { Store } from './store.ts';
@@ -25,6 +26,7 @@ const providers =
     : [
         new Codex(home, process.env.DFS_CODEX_BIN || undefined),
         new Claude(home, process.env.DFS_CLAUDE_BIN || undefined),
+        new Agency(home, process.env.DFS_AGENCY_BIN || undefined),
       ];
 const app = express();
 const secret = () => randomBytes(32).toString('hex');

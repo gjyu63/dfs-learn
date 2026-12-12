@@ -2,7 +2,7 @@
 
 **Follow a question as far as you need, then pick up where you left off.**
 
-DFS Learn is a local browser app for exploring a topic or a codebase with Codex or Claude. It keeps your questions and answers in a tree.
+DFS Learn is a local browser app for exploring a topic or a codebase with Codex, Claude, or Agency CP. It keeps your questions and answers in a tree.
 
 ## Why a tree?
 
@@ -47,16 +47,19 @@ npm ci
 npm run build
 ```
 
-Set up whichever provider you want to use. You can have both installed.
+`npm ci` uses your configured npm registry. The lockfile pins versions and integrity hashes without pinning a registry host, so the same checkout works with a corporate mirror or the public feed. When updating dependencies, choose versions already available in the corporate mirror.
+
+Set up whichever provider you want to use. You can have more than one installed.
 
 - **Codex** (default) uses Codex CLI `0.157.x`. If you need a compatible version, [install it separately and sign in](docs/reference.md#install-codex-alongside-another-version).
 - **Claude** uses [Claude Code](https://code.claude.com/docs/en/overview). Sign in once with `claude auth login`. See [Claude setup](docs/reference.md#use-claude-code) for details.
+- **Agency CP** uses the headless `agency cp` command. Install Agency CLI and sign in from a terminal. See [Agency CP setup](docs/reference.md#use-agency-cp).
 
 **Just curious?** [Try the demo without an account](docs/reference.md#try-the-demo). It returns a fixed sample answer and makes no model calls.
 
 ### Your first session
 
-Choose **Codex** or **Claude** below the question box. That choice stays with the session, even if you change project folders. Start a **New session** to use the other provider.
+Choose a provider below the question box. That choice stays with the session, even if you change project folders. Start a **New session** to use a different provider.
 
 Leave **Model** and **Reasoning effort** at their defaults, or pick a model and then choose how much effort it should spend on each answer. The options come from your selected provider. You can change both in **Session settings** for future answers.
 

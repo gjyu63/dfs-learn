@@ -12,6 +12,7 @@ export async function serve(home: string, env: NodeJS.ProcessEnv = {}) {
       DFS_PROVIDER: 'mock',
       DFS_CODEX_BIN: '',
       DFS_CLAUDE_BIN: join(home, 'no-claude'),
+      DFS_AGENCY_BIN: join(home, 'no-agency'),
       DFS_LEARN_HOME: home,
       ...env,
     },

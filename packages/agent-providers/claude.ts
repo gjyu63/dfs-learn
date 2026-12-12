@@ -1,19 +1,11 @@
 import { claudeModels } from './models.ts';
 import { execFile } from 'node:child_process';
-import {
-  accessSync,
-  constants,
-  mkdtempSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { answer } from '../contracts/index.ts';
-import { cliEnv, outputSchema, startCli, windows } from './cli-process.ts';
+import { cliEnv, findCli, outputSchema, startCli } from './cli-process.ts';
 import type { AgentEvent, AgentProvider, GenerateRequest } from './index.ts';
 
 const protections = [
@@ -25,24 +17,8 @@ const protections = [
 ];
 const loginHint = 'Sign in to Claude Code with claude auth login, then check again.';
 
-function executable(override?: string) {
-  if (override && !isAbsolute(override)) throw Error('DFS_CLAUDE_BIN must be an absolute path.');
-  const dirs = [...(process.env.PATH || '').split(delimiter), join(homedir(), '.local', 'bin')];
-  const files = override
-    ? [override]
-    : dirs.filter(isAbsolute).map((d) => join(d, windows ? 'claude.exe' : 'claude'));
-  for (const file of files) {
-    try {
-      const path = realpathSync.native(file);
-      accessSync(path, constants.X_OK);
-      if (statSync(path).isFile()) return path;
-    } catch {}
-  }
-  throw Error('Install Claude Code or set DFS_CLAUDE_BIN to its executable.');
-}
-
 async function diagnose(override?: string) {
-  const file = executable(override);
+  const file = findCli('claude', override, [join(homedir(), '.local', 'bin')]);
   async function check(args: string[], hint: string) {
     try {
       const { stdout } = await promisify(execFile)(file, args, {

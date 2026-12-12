@@ -61,7 +61,7 @@ export const settings = z.strictObject({
 });
 export const create = settings
   .partial()
-  .extend({ question, providerId: z.enum(['codex', 'claude', 'mock']).default('codex') });
+  .extend({ question, providerId: z.enum(['codex', 'claude', 'agency', 'mock']).default('codex') });
 const anchor = z.strictObject({
   answerRevisionId: id,
   selectedText: z.string().min(1).max(2000),
