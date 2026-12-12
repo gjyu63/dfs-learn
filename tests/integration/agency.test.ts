@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { Agency } from '../../packages/agent-providers/agency.ts';
 import { temp } from '../e2e/server.ts';
 
@@ -20,10 +22,14 @@ test('Agency CP isolates each headless run and only commits a validated response
     assert.equal((await provider.checkAvailability()).available, true);
     for (const [prompt, expected] of Object.entries({
       ok: 'completed',
+      wrapped: 'completed',
       project: 'completed',
       suggest: 'suggested',
       invalid: 'failed',
       schema: 'failed',
+      'missing-answer': 'failed',
+      'missing-result': 'failed',
+      'result-error': 'failed',
       error: 'failed',
       large: 'failed',
       hang: 'cancelled',
@@ -44,7 +50,13 @@ test('Agency CP isolates each headless run and only commits a validated response
       const last = events.at(-1);
       assert.equal(last?.type, expected, prompt);
       if (last?.type === 'completed')
-        assert.equal(last.answer.markdown, 'Agency fixture fixture-model');
+        assert.equal(
+          last.answer.markdown,
+          prompt === 'wrapped'
+            ? 'An unbroken JSON string can contain a long paragraph. '.repeat(5) +
+                '\n\nSecond paragraph.'
+            : 'Agency fixture fixture-model',
+        );
       if (prompt === 'error' && last?.type === 'failed') assert.equal(last.code, 'auth');
       assert(!JSON.stringify(events).includes('PRIVATE'));
       assert.deepEqual(readdirSync(home), []);
@@ -63,6 +75,51 @@ test('Agency CP isolates each headless run and only commits a validated response
     assert.deepEqual(readdirSync(home), ['.git']);
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('the workspace reader only exposes directory listings and permitted source excerpts', async () => {
+  const project = temp(),
+    caller = temp();
+  const client = new Client({ name: 'fixture', version: '1' });
+  try {
+    writeFileSync(join(project, 'lesson.txt'), 'First line\nSecond line\n');
+    writeFileSync(join(project, '.env'), 'PRIVATE');
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        cwd: caller,
+        args: [
+          '--import',
+          import.meta.resolve('tsx'),
+          resolve('packages/agent-providers/workspace-reader.ts'),
+          project,
+        ],
+      }),
+    );
+    assert.deepEqual((await client.listTools()).tools.map((t) => t.name).sort(), ['list', 'read']);
+    const listing = await client.callTool({ name: 'list', arguments: {} });
+    assert.deepEqual(listing.content, [
+      { type: 'text', text: JSON.stringify({ entries: ['lesson.txt'], total: 1 }) },
+    ]);
+    const read = await client.callTool({
+      name: 'read',
+      arguments: { path: 'lesson.txt', startLine: 2 },
+    });
+    assert.deepEqual(read.content, [{ type: 'text', text: '2: Second line' }]);
+    for (const [name, path] of [
+      ['read', '.env'],
+      ['read', '../lesson.txt'],
+      ['list', '..'],
+    ]) {
+      const denied = await client.callTool({ name, arguments: { path } });
+      assert.equal(denied.isError, true);
+      assert(!JSON.stringify(denied.content).includes('PRIVATE'));
+    }
+  } finally {
+    await client.close();
+    rmSync(caller, { recursive: true, force: true });
+    rmSync(project, { recursive: true, force: true });
   }
 });
 

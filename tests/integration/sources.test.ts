@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { excerpt } from '../../apps/server/workspaces.ts';
+import { excerpt } from '../../packages/learning-core/source-files.ts';
 import { fixture } from '../fixtures/repo.ts';
 test('source validation refuses escapes, credentials, binaries and excess bounds', () => {
   const repo = fixture();

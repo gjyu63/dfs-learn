@@ -10,8 +10,9 @@ import {
 } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, sep } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
 import { answer } from '../contracts/index.ts';
 import { cliEnv, findCli, outputSchema, startCli, windows } from './cli-process.ts';
 import type { AgentEvent, AgentProvider, GenerateRequest } from './index.ts';
@@ -19,6 +20,8 @@ import type { AgentEvent, AgentProvider, GenerateRequest } from './index.ts';
 const isolation = ['--no-aec', '--no-default-mcps', '--no-config-plugins', '--profile-only'];
 const engine = [
   '--silent',
+  '--output-format',
+  'json',
   '--stream',
   'off',
   '--no-color',
@@ -102,6 +105,7 @@ async function diagnose(override?: string, engineOverride?: string) {
         '--allow-tool',
         '--deny-tool',
         '--model',
+        '--additional-mcp-config',
       ].every((f) => help.includes(f))
     )
       throw Error();
@@ -146,11 +150,8 @@ export class Agency implements AgentProvider {
     }
   }
 
-  workspaceInstructions(root: string) {
-    return (
-      '\nInspect files using absolute paths under this approved repository root; cite paths relative to it: ' +
-      JSON.stringify(root)
-    );
+  workspaceInstructions() {
+    return '\nUse the DFS workspace read and list tools for the approved repository. Give them repository-relative paths, such as src/policy.ts. Cite the numbered lines they return.';
   }
 
   async *generate(request: GenerateRequest, signal: AbortSignal): AsyncIterable<AgentEvent> {
@@ -173,17 +174,7 @@ export class Agency implements AgentProvider {
       };
       return;
     }
-    const root = request.suggestionsOnly ? null : request.workspacePath?.split(sep).join('/');
-    // Permission rules accept globs and comma-separated lists. Never broaden a literal path.
-    if (root && /[*,?()[\]\\\r\n]/.test(root)) {
-      yield {
-        type: 'failed',
-        code: 'workspace',
-        message:
-          'Agency CP cannot grant a read rule for this folder name. Choose a folder without permission-pattern characters.',
-      };
-      return;
-    }
+    const root = request.suggestionsOnly ? null : request.workspacePath;
     const info = this.info!;
     const dir = mkdtempSync(join(this.home, 'dfs-agency-run-'));
     try {
@@ -192,16 +183,35 @@ export class Agency implements AgentProvider {
       writeFileSync(join(dir, 'agency.toml'), `[profiles.${profile}]\n`);
       const settings = join(dir, '.github', 'copilot');
       mkdirSync(settings, { recursive: true });
-      writeFileSync(
-        join(settings, 'settings.json'),
-        JSON.stringify({ disableAllHooks: true, 'extensions.enabled': false }),
-      );
-      // Grant reads, not --add-dir: that would also trust the source repository's configuration.
+      const localSettings = JSON.stringify({
+        disableAllHooks: true,
+        extensions: { enabled: false },
+      });
+      writeFileSync(join(settings, 'settings.json'), localSettings);
+      // Keep the user's inference profile unchanged. Only the read-only helper
+      // sees the approved path; it is never trusted as engine configuration.
       const tools = root
         ? [
-            '--available-tools=view,glob,grep',
-            `--allow-tool=read(${root})`,
-            `--allow-tool=read(${root}/**)`,
+            '--additional-mcp-config',
+            JSON.stringify({
+              mcpServers: {
+                dfs_workspace: {
+                  type: 'stdio',
+                  command: process.execPath,
+                  cwd: dir,
+                  args: [
+                    '--import',
+                    import.meta.resolve('tsx'),
+                    fileURLToPath(new URL('./workspace-reader.ts', import.meta.url)),
+                    root,
+                  ],
+                  tools: ['read', 'list'],
+                },
+              },
+            }),
+            '--available-tools=dfs_workspace-read,dfs_workspace-list',
+            '--allow-tool=dfs_workspace(read)',
+            '--allow-tool=dfs_workspace(list)',
           ]
         : ['--available-tools=view', '--excluded-tools=view', '--deny-tool=read'];
       const args = [
@@ -224,8 +234,29 @@ export class Agency implements AgentProvider {
         '\n\n' +
         request.prompt;
       const command = startCli(info.file, args, dir, env(), prompt, signal);
-      let output = '',
+      let buffer = '',
+        content: string | undefined,
+        finished = false,
+        size = 0,
         valid = true;
+      // Text mode wraps even inside JSON strings. Only a final assistant message
+      // followed by a successful JSONL result is an answer, never a tool result or delta.
+      const record = (line: string) => {
+        if (!line.trim()) return;
+        const event = JSON.parse(line);
+        if (finished || typeof event?.type !== 'string' || event.type === 'session.error')
+          throw Error();
+        if (event.type === 'assistant.turn_start') content = undefined;
+        if (event.type === 'assistant.message')
+          content =
+            !event.data?.toolRequests?.length && typeof event.data?.content === 'string'
+              ? event.data.content
+              : undefined;
+        if (event.type === 'result') {
+          if (event.exitCode !== 0 || !content) throw Error();
+          finished = true;
+        }
+      };
       try {
         if (command.proc.pid !== undefined) {
           yield {
@@ -235,9 +266,18 @@ export class Agency implements AgentProvider {
           yield { type: 'progress', message: 'Preparing explanation' };
         }
         for await (const chunk of command.proc.stdout) {
-          output += chunk;
-          if (output.length > 2_000_000) throw Error();
+          size += chunk.length;
+          if (size > 16_000_000) throw Error();
+          buffer += chunk;
+          let newline;
+          while ((newline = buffer.indexOf('\n')) !== -1) {
+            if (newline > 2_000_000) throw Error();
+            record(buffer.slice(0, newline));
+            buffer = buffer.slice(newline + 1);
+          }
+          if (buffer.length > 2_000_000) throw Error();
         }
+        record(buffer);
       } catch {
         valid = false;
         command.stop();
@@ -245,9 +285,9 @@ export class Agency implements AgentProvider {
         if (!(await command.finish())) valid = false;
       }
       if (signal.aborted) yield { type: 'cancelled' };
-      else if (!valid) yield failure(command.diagnostic());
+      else if (!valid || !finished || !content) yield failure(command.diagnostic());
       else {
-        const data = JSON.parse(output.trim());
+        const data = JSON.parse(content);
         if (request.suggestionsOnly)
           yield { type: 'suggested', ...answer.pick({ suggestions: true }).parse(data) };
         else yield { type: 'completed', answer: answer.parse(data) };

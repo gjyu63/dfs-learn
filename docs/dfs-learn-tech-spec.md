@@ -346,7 +346,7 @@ Run the signed-in Claude Code CLI with `--print`, `--restricted`, `--strict-mcp-
 
 ### 6.5 Agency CP
 
-Run `agency cp` headlessly from an app-owned temporary directory with an empty Agency profile and a restricted tool list. Pass the learning context via stdin, validate the final JSON against the same answer or suggestions schema, and report errors without raw CLI output or provider fallback. An approved workspace grants read access, not trust in project configuration.
+Run `agency cp` headlessly from an app-owned temporary directory with an empty Agency profile and a restricted tool list. Pass the learning context via stdin. Consume the final assistant message from JSONL only after a successful terminal result and process exit; validate its content against the answer or suggestions schema. An approved workspace enables only the app’s local directory-listing and source-excerpt tools, not trust in project configuration or a different inference profile. Report errors without raw CLI output or provider fallback.
 
 ### 6.6 Mock and extension strategy
 

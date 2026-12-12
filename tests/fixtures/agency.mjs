@@ -10,6 +10,7 @@ const flags = [
   '--profile-only',
   '--prompt',
   '--silent',
+  '--output-format',
   '--stream',
   '--no-color',
   '--no-custom-instructions',
@@ -18,12 +19,27 @@ const flags = [
   '--disallow-temp-dir',
   '--sync-session',
   '--trust-folder',
+  '--additional-mcp-config',
   '--available-tools',
   '--excluded-tools',
   '--allow-tool',
   '--deny-tool',
   '--model',
 ];
+function reply(data, prompt) {
+  assert.equal(args[args.indexOf('--output-format') + 1], 'json');
+  const emit = (event) => console.log(JSON.stringify(event));
+  emit({ type: 'assistant.message_delta', data: { deltaContent: 'PRIVATE' } });
+  emit({
+    type: 'assistant.message',
+    data: { content: JSON.stringify({ markdown: 'intermediate' }), toolRequests: [{}] },
+  });
+  emit({ type: 'assistant.turn_start' });
+  if (prompt !== 'missing-answer')
+    emit({ type: 'assistant.message', data: { content: JSON.stringify(data), toolRequests: [] } });
+  if (prompt !== 'missing-result')
+    emit({ type: 'result', exitCode: prompt === 'result-error' ? 1 : 0 });
+}
 if (args.join(' ') === '--version') console.log('agency 1.2.3');
 else if (args.join(' ') === 'cp --help') console.log(flags.slice(0, 4).join(' '));
 else if (args.includes('--help') && args.includes('--')) {
@@ -47,9 +63,7 @@ else if (args.includes('--help') && args.includes('--')) {
     assert(input.includes('"suggestions"'));
     const marker = input.match(/DFS_CHILD_[a-f0-9-]+$/)?.[0];
     assert(marker);
-    console.log(
-      JSON.stringify({ markdown: marker, sources: [], suggestions: ['One?', 'Two?', 'Three?'] }),
-    );
+    reply({ markdown: marker, sources: [], suggestions: ['One?', 'Two?', 'Three?'] });
   }
 } else {
   assert.equal(args[0], 'cp');
@@ -74,10 +88,13 @@ else if (args.includes('--help') && args.includes('--')) {
   const schema = JSON.parse(input.slice(input.indexOf('\n') + 1, split));
   const prompt = input.slice(split + 2);
   assert(prompt && !args.includes(prompt));
-  const project = args.includes('--available-tools=view,glob,grep');
-  if (project)
-    assert(args.some((arg) => arg.startsWith('--allow-tool=read(') && arg.endsWith('/**)')));
-  else
+  const project = args.includes('--additional-mcp-config');
+  if (project) {
+    assert(!args.includes('-C') && !process.env.COPILOT_HOME);
+    const config = JSON.parse(args[args.indexOf('--additional-mcp-config') + 1]);
+    assert.deepEqual(config.mcpServers.dfs_workspace.tools, ['read', 'list']);
+    assert(existsSync(config.mcpServers.dfs_workspace.args.at(-1)));
+  } else
     assert(
       args.includes('--available-tools=view') &&
         args.includes('--excluded-tools=view') &&
@@ -88,6 +105,10 @@ else if (args.includes('--help') && args.includes('--')) {
   const data = { suggestions: ['Why this step?', 'What changes?', 'Where is this used?'] };
   if (schema.required.includes('markdown')) {
     data.markdown = `Agency fixture ${args.includes('--model') ? args[args.indexOf('--model') + 1] : 'default'}`;
+    if (prompt === 'wrapped')
+      data.markdown =
+        'An unbroken JSON string can contain a long paragraph. '.repeat(5) +
+        '\n\nSecond paragraph.';
     data.sources = [];
   }
   if (prompt === 'error') {
@@ -95,6 +116,6 @@ else if (args.includes('--help') && args.includes('--')) {
     process.exitCode = 1;
   } else if (prompt === 'large') process.stdout.write('x'.repeat(2_000_001));
   else if (prompt === 'invalid') console.log('PRIVATE');
-  else if (prompt === 'schema') console.log('{"markdown":"PRIVATE"}');
-  else console.log(JSON.stringify(data));
+  else if (prompt === 'schema') reply({ markdown: 'PRIVATE' });
+  else reply(data, prompt);
 }
