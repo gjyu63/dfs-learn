@@ -86,19 +86,21 @@ To switch projects in an existing session, open **Session settings**, choose a f
 
 **Your sessions live on your computer.** Your provider may send questions and source excerpts to its model service. Use only trusted repositories you're allowed to share. Read-only mode limits writes. The CLI may still read files outside the selected folder.
 
-## Read a PDF
+## Read a PDF or EPUB
 
-In **New session**, choose **Read a PDF**, drop in a book (up to 500 MB), pick a provider, and click **Open book**. Use the toolbar to search, browse thumbnails, or follow the book’s outline when available. Reading needs no model calls. DFS Learn saves a local copy and your reading position in the session database. Deleting the session removes that copy and leaves the original file alone.
+In **New session**, choose **Read a book**, drop in a book (up to 500 MB), pick a provider, and click **Open book**. Reading needs no model calls. DFS Learn saves a local copy and your reading position in the session database. Deleting the session removes that copy and leaves the original file alone.
 
-**For a passage**, select a few lines and click **Ask AI**. Check the quotation, type your question or choose **Explain this passage**, then click **Ask AI** to send it. The provider gets the book title, page numbers, quoted text and your question. Follow-ups include the discussion on that branch. Each new quotation starts its own branch. The full PDF stays on your computer.
+PDFs keep their page layout. For a DRM-free, reflowable EPUB, use the chapter menu and arrows to move through the book. Open **Reading appearance** to adjust text size, line spacing, or the Paper, Sepia and Night themes. Your position and highlights follow the text as it reflows.
+
+**For a passage**, select a few lines and click **Ask AI**. Check the quotation, type your question or choose **Explain this passage**, then click **Ask AI** to send it. The provider gets the book title, page numbers or chapter name, quoted text and your question. Follow-ups include the discussion on that branch. Each new quotation starts its own branch. The original file stays on your computer.
 
 **For a question across chapters**, click **Ask the book**. Try *Where does the author first define consistency, and which example later shows it breaking down?* The reader prepares a searchable copy of the text locally the first time. You can type while it works. No AI call happens until you click **Search book**.
 
-The agent picks search terms, follows clues, and reads excerpts from relevant pages. Each answer gets up to five searches and six page reads. The provider receives your question, title, branch context and retrieved text. Click a page citation to jump there, or expand **Book search** below the answer to check the searches and pages consulted. Search can miss things, especially in diagrams or unusual layouts. Follow-ups in this branch can search again.
+The agent picks search terms, follows clues, and reads relevant excerpts. Each answer gets up to five searches and six reads. The provider receives your question, title, branch context and retrieved text. Click a PDF page or EPUB chapter citation to jump to the source, or expand **Book search** below the answer to check the searches and passages consulted. Search can miss things, especially in diagrams or unusual layouts. Follow-ups in this branch can search again.
 
 Expand the discussion for more room, or click **Go to quote** to find the passage. **Resolve & return** takes you up one level and eventually back to the book. Click a yellow highlight or open **Question tree** to revisit a discussion.
 
-Both kinds of questions need selectable text. For a scanned book, run OCR first. You can quote up to 4,000 characters at a time.
+Both kinds of questions need selectable text. For a scanned PDF, run OCR first. EPUBs use a simplified layout that skips publisher styles, scripts and remote resources. You can quote up to 4,000 characters at a time.
 
 ## Come back later
 

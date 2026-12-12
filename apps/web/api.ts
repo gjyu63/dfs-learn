@@ -8,11 +8,17 @@ export async function api(path: string, body?: unknown, method = body ? 'POST' :
     'settings' in body
       ? { file: body.file, settings: body.settings }
       : undefined;
+  const epub = upload && /\.epub$/i.test(upload.file.name);
+  if (epub) {
+    const { openEpub } = await import('./epub.ts');
+    const book = await openEpub(upload.file);
+    await book.close();
+  }
   const res = await fetch('/api/v1/' + path, {
     method,
     headers: upload
       ? {
-          'Content-Type': 'application/pdf',
+          'Content-Type': epub ? 'application/epub+zip' : 'application/pdf',
           'X-Book-Settings': encodeURIComponent(JSON.stringify(upload.settings)),
         }
       : { 'Idempotency-Key': crypto.randomUUID(), 'Content-Type': 'application/json' },

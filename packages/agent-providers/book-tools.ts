@@ -22,7 +22,8 @@ export async function openBookTools(
     content: [{ type: 'text' as const, text: JSON.stringify(data) }],
   });
   const tools = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
-  function remember(page: number) {
+  function remember(page: number, location: unknown) {
+    if (typeof location === 'string') (activity.locations ??= {})[page] = JSON.parse(location);
     evidence.add(page);
     activity.pages = [...evidence].sort((a, b) => a - b);
   }
@@ -46,7 +47,7 @@ export async function openBookTools(
         'search_book',
         {
           description:
-            'Find a literal word or phrase anywhere in this PDF, case insensitive. Use short terms and try related terms. Returns page numbers and short snippets. Page numbers start at 1.',
+            'Find a literal word or phrase anywhere in this book, case insensitive. Use short terms and try related terms. Returns page numbers and short snippets. Page numbers start at 1.',
           inputSchema: {
             query: z.string().trim().min(1).max(120),
             from_page: z.int().positive().max(total).optional(),
@@ -63,15 +64,21 @@ export async function openBookTools(
           const term = query.normalize('NFKC').replace(/\s+/gu, ' ');
           const literal = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'iu');
           for (const row of db
-            .prepare('SELECT page,text FROM book_text WHERE sessionId=? AND page>=? ORDER BY page')
+            .prepare(
+              'SELECT page,text,location FROM book_text WHERE sessionId=? AND page>=? ORDER BY page',
+            )
             .iterate(id, from_page ?? 1)) {
             const page = Number(row.page),
               content = String(row.text);
             const hit = content.search(literal);
             if (hit < 0) continue;
             const offset = Math.max(0, hit - 65);
-            hits.push({ page, offset, snippet: content.slice(offset, offset + limits.snippet) });
-            remember(page);
+            remember(page, row.location);
+            hits.push({
+              page,
+              offset,
+              snippet: content.slice(offset, offset + limits.snippet),
+            });
             if (hits.length >= limits.results) break;
           }
           return text({ hits, searchesLeft: limits.searches - activity.searches.length });
@@ -81,7 +88,7 @@ export async function openBookTools(
         'read_page',
         {
           description:
-            'Read text from one PDF page. Use offset to continue or start near a search result. Page numbers start at 1.',
+            'Read text from one book page or EPUB passage. Use offset to continue or start near a search result. Page numbers start at 1.',
           inputSchema: {
             page: z.int().positive().max(total),
             offset: z.int().nonnegative().max(limits.pageChars).optional(),
@@ -92,13 +99,20 @@ export async function openBookTools(
           if (signal.aborted || activity.reads.length >= limits.reads)
             return text({ error: 'Page read limit reached. Finish with the available evidence.' });
           activity.reads.push(page);
-          progress('Reading page ' + page + ' · ' + activity.reads.length + ' of ' + limits.reads);
-          const content = String(
-            db.prepare('SELECT text FROM book_text WHERE sessionId=? AND page=?').get(id, page)
-              ?.text ?? '',
+          const row = db
+            .prepare('SELECT text,location FROM book_text WHERE sessionId=? AND page=?')
+            .get(id, page);
+          progress(
+            (row?.location ? 'Reading passage ' : 'Reading page ') +
+              page +
+              ' · ' +
+              activity.reads.length +
+              ' of ' +
+              limits.reads,
           );
+          const content = String(row?.text ?? '');
           const excerpt = content.slice(offset, offset + limits.excerpt);
-          if (excerpt) remember(page);
+          if (excerpt) remember(page, row?.location);
           return text({
             page,
             excerpt,

@@ -4,7 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 
 export async function consult(url, prompt) {
   assert.match(prompt, /search_book and read_page/);
-  if (!prompt.includes('Read page 3 again'))
+  if (!prompt.includes('Read page 3 again') && !prompt.includes('Read passage 3 again'))
     assert(!prompt.includes('The verified delivery code is'));
   const client = new Client({ name: 'fixture', version: '1' });
   async function call(name, args) {

@@ -4,7 +4,11 @@ For a first session, start with the [README](../README.md). Run the commands her
 
 ## How book search works
 
-**Ask the book** uses the reader’s PDF engine to extract selectable text in batches on this computer. The session database keeps normalized text by PDF page number and resumes incomplete preparation when you reopen the form. Deleting a session removes its PDF and extracted text. Search supports up to 10,000 pages, 64,000 characters per page and 40 million normalized characters overall. These limits are independent of the 500 MB PDF upload limit. Images, scans without OCR and copying restrictions can prevent text extraction.
+For PDFs, **Ask the book** uses the reader’s PDF engine to extract selectable text in batches on this computer. The session database keeps normalized text by PDF page number and resumes incomplete preparation when you reopen the form. Deleting a session removes its PDF and extracted text. Search supports up to 10,000 pages, 64,000 characters per page and 40 million normalized characters overall. These limits are independent of the 500 MB PDF upload limit. Images, scans without OCR and copying restrictions can prevent text extraction.
+
+For EPUBs, Foliate.js parses the reading order and table of contents. DFS Learn renders reflowable text and local raster illustrations in a scrolling view. It skips embedded scripts, publisher styles, remote resources and interactive content. DRM and fixed layouts are unsupported. The 500 MB file limit also applies to EPUBs. The reader allows up to 20,000 archive entries and 1 GiB of declared uncompressed data. Individual text resources can be up to 8 MiB and images up to 24 MiB.
+
+An EPUB location combines the section with a character offset. **Ask the book** splits each section into overlapping passages of up to 3,000 characters, with at most 10,000 passages per book. The same local tools use passage numbers in place of page numbers. A clickable chapter title jumps to the start of the cited passage. Deleting a session removes the saved book and its search text.
 
 Each submitted question in a search branch starts one provider CLI process. It can make several model requests and use account quota. A temporary local MCP server exposes two read-only tools scoped to this book.
 
@@ -13,7 +17,7 @@ Each submitted question in a search branch starts one provider CLI process. It c
 
 That allows up to 22,000 characters of newly retrieved book text per answer, in addition to the question, title and branch history. DFS Learn saves the search terms and page numbers with the answer. Page links are enabled only for pages that returned text. Check the passage yourself to confirm the claim. PDF page numbers count from the first page, including any front matter.
 
-To test with signed-in Codex and Claude accounts, run `DFS_BOOK_LIVE=1 npx playwright test book-real.spec.ts` on macOS or Linux. This uses a synthetic PDF and up to two launches per provider. Add `--grep codex` or `--grep claude` to run one provider.
+To test with signed-in Codex and Claude accounts, run `DFS_BOOK_LIVE=1 npx playwright test book-real.spec.ts` on macOS or Linux. This uses a synthetic PDF and up to two launches per provider. Set `DFS_BOOK_FORMAT=epub` alongside `DFS_BOOK_LIVE=1` to test a synthetic EPUB instead. Add `--grep codex` or `--grep claude` to run one provider.
 
 ## Install Codex alongside another version
 

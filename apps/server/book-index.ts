@@ -1,7 +1,7 @@
 import type { Router } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
-import { bookLimits as limits } from '../../packages/contracts/index.ts';
+import { epubLocation, bookLimits as limits } from '../../packages/contracts/index.ts';
 import { transaction } from '../../packages/learning-core/db.ts';
 import { Problem, required } from '../../packages/learning-core/tree.ts';
 
@@ -25,6 +25,7 @@ export function readyBook(db: DatabaseSync, id: string) {
 }
 
 const batch = z.strictObject({
+  locations: z.array(epubLocation).max(32).optional(),
   total: z.int().min(1).max(limits.pages),
   start: z.int().nonnegative(),
   pages: z.array(z.string().max(limits.pageChars)).min(1).max(32),
@@ -33,7 +34,7 @@ export function indexRoutes(router: Router, db: DatabaseSync) {
   router.get('/books/:id/index', (req, res) => res.json(status(db, req.params.id)));
   router.post('/books/:id/index', (req, res) => {
     const id = req.params.id;
-    const { total, start, pages } = batch.parse(req.body);
+    const { total, start, pages, locations } = batch.parse(req.body);
     res.json(
       transaction(db, () => {
         const current = status(db, id);
@@ -43,7 +44,13 @@ export function indexRoutes(router: Router, db: DatabaseSync) {
           start + pages.length > total
         )
           throw new Problem('Index changed. Reopen Ask the book to resume.', 409);
-        const insert = db.prepare('INSERT INTO book_text VALUES (?,?,?)');
+        const epub =
+          db
+            .prepare("SELECT json_extract(data,'$.book.format') AS format FROM sessions WHERE id=?")
+            .get(id)?.format === 'epub';
+        if (epub !== !!locations || (locations && locations.length !== pages.length))
+          throw new Problem('Invalid book locations.');
+        const insert = db.prepare('INSERT INTO book_text VALUES (?,?,?,?)');
         for (const [i, text] of pages.entries()) {
           const clean = text.normalize('NFKC').replace(/\s+/gu, ' ').trim();
           if (clean.length > limits.pageChars)
@@ -52,7 +59,7 @@ export function indexRoutes(router: Router, db: DatabaseSync) {
           current.chars += clean.length;
           if (current.chars > 40000000)
             throw new Problem('This book exceeds the 40 million character search limit.');
-          insert.run(id, start + i + 1, clean);
+          insert.run(id, start + i + 1, clean, locations ? JSON.stringify(locations[i]) : null);
         }
         current.indexed += pages.length;
         current.total = total;

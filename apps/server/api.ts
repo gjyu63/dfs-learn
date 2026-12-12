@@ -1,3 +1,4 @@
+import { openArchive } from '../../packages/learning-core/epub-archive.ts';
 import { indexRoutes } from './book-index.ts';
 import { Manager } from './manager.ts';
 import { transaction } from '../../packages/learning-core/db.ts';
@@ -51,10 +52,22 @@ export function api(store: Store, manager: Manager) {
   });
   router.post(
     '/books',
-    raw({ type: 'application/pdf', limit: c.pdfLimitBytes, inflate: false }),
-    (req, res) => {
-      if (
-        !Buffer.isBuffer(req.body) ||
+    raw({
+      type: ['application/pdf', 'application/epub+zip'],
+      limit: c.pdfLimitBytes,
+      inflate: false,
+    }),
+    async (req, res) => {
+      const format = req.is('application/epub+zip') ? 'epub' : 'pdf';
+      if (!Buffer.isBuffer(req.body)) throw new Problem('Choose a valid PDF or EPUB.');
+      if (format === 'epub') {
+        try {
+          const archive = await openArchive(req.body);
+          await archive.close();
+        } catch {
+          throw new Problem('Choose a valid, DRM-free EPUB.');
+        }
+      } else if (
         !req.body.subarray(0, 1024).includes('%PDF-') ||
         !req.body.subarray(-4096).includes('%%EOF')
       )
@@ -69,7 +82,7 @@ export function api(store: Store, manager: Manager) {
       if (!manager.availability.some((p) => p.id === options.providerId))
         throw new Problem('Invalid provider.');
       const s = createSession({ ...options, question: name });
-      s.book = { name };
+      s.book = { name, format };
       manager.validateModel(s);
       transaction(store.db, () => {
         store.save(s);
@@ -82,15 +95,19 @@ export function api(store: Store, manager: Manager) {
     const row = store.db.prepare('SELECT pdf FROM books WHERE sessionId=?').get(req.params.id);
     if (!row) throw new Problem('Book unavailable.', 404);
     res
-      .type('application/pdf')
+      .type(
+        store.get(req.params.id).book?.format === 'epub'
+          ? 'application/epub+zip'
+          : 'application/pdf',
+      )
       .set('Content-Disposition', 'attachment')
       .send(Buffer.from(row.pdf as Uint8Array));
   });
   router.patch('/books/:id/position', (req, res) => {
-    const position = c.viewpoint.parse(req.body);
     store.edit(req.params.id, (s) => {
       if (!s.book) throw new Problem('Book unavailable.', 404);
-      s.book.position = position;
+      if (s.book.format === 'epub') s.book.epubPosition = c.epubPosition.parse(req.body);
+      else s.book.position = c.viewpoint.parse(req.body);
     });
     res.json({});
   });
@@ -112,6 +129,8 @@ export function api(store: Store, manager: Manager) {
         const fromBook = !!s.book && req.params.id === s.rootNodeId;
         if (fromBook !== !!(data.bookQuote || data.bookSearch))
           throw new Problem('Choose Ask the book or select a passage to start a book branch.');
+        if (data.bookQuote && 'section' in data.bookQuote !== (s.book?.format === 'epub'))
+          throw new Problem('The selected passage does not match this book.');
         const n = append(s, req.params.id, data.question);
         if (data.bookQuote) n.bookQuote = data.bookQuote;
         if (data.bookSearch) n.bookSearch = true;

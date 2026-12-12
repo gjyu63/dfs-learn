@@ -1,0 +1,132 @@
+.epub {
+  display: flex;
+  position: relative;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #fff;
+  color: #252a30;
+}
+.epub[data-theme='sepia'] {
+  background: #f8f0dd;
+  color: #493728;
+}
+.epub[data-theme='night'] {
+  background: #1c212a;
+  color: #e0e5ee;
+  color-scheme: dark;
+}
+.epubTools,
+.epubSettings {
+  display: flex;
+  padding: 5px 12px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-bottom: 1px solid #909aa43d;
+}
+.epubTools select {
+  max-width: 340px;
+  min-width: 0;
+  flex: 1;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.epubTools small {
+  color: inherit;
+  white-space: nowrap;
+}
+.epubTools button {
+  padding: 6px;
+}
+.epub button:enabled:hover,
+.epub select:hover {
+  background: #859ab12b;
+}
+.epubSettings {
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 13px;
+}
+.epubSettings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.epubSettings input {
+  width: 100px;
+  padding: 0;
+  border: none;
+}
+.epubScroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.epubText {
+  margin: 0 auto;
+  max-width: 42em;
+  padding: 2em clamp(20px, 5%, 60px);
+  font-family: Georgia, serif;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.epubText :is(p, blockquote, figure, pre, ul, ol, table) {
+  margin: 0 0 1.1em;
+}
+.epubText :is(h1, h2, h3, h4) {
+  line-height: 1.25;
+  margin: 0 0 1em;
+  font-weight: 600;
+}
+.epubText h1 {
+  font-size: 1.85em;
+}
+.epubText img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+.epubText table {
+  border-collapse: collapse;
+}
+.epubText td,
+.epubText th {
+  padding: 5px;
+  border: 1px solid #8896ab66;
+}
+.epubText pre {
+  white-space: pre-wrap;
+}
+.epubText [data-target] {
+  cursor: pointer;
+  text-decoration: underline;
+}
+.epubText::selection,
+.epubText *::selection {
+  background: #789ced66;
+  color: inherit;
+}
+::highlight(epub-quote) {
+  background: #ffe799;
+  color: #312c1e;
+}
+.epub .epubAsk {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 24px;
+  box-shadow: 0 3px 15px #2222;
+}
+.epub .epubAsk:enabled:hover {
+  background: var(--accent-hover);
+}
+.epubNext {
+  margin: 0 auto 48px;
+  max-width: 90%;
+  font-size: 15px;
+}

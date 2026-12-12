@@ -199,3 +199,9 @@
     width: 100%;
   }
 }
+
+.bookReader:has(.epub) :is(.bookCitation, .bookEvidence button, .bookSource button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

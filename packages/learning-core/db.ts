@@ -14,6 +14,7 @@ const migrations = [
     sessionId TEXT PRIMARY KEY REFERENCES books(sessionId) ON DELETE CASCADE,
     total INTEGER NOT NULL, indexed INTEGER NOT NULL, readable INTEGER NOT NULL, chars INTEGER NOT NULL
   );`,
+  `ALTER TABLE book_text ADD COLUMN location TEXT;`,
 ];
 export function transaction<T>(db: DatabaseSync, action: () => T) {
   db.exec('BEGIN IMMEDIATE');

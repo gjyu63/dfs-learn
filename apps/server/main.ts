@@ -59,7 +59,9 @@ app.use('/api/v1', (req, res, next) => {
     (req.headers.origin !== origin ||
       !(
         req.is('application/json') ||
-        (req.method === 'POST' && req.path === '/books' && req.is('application/pdf'))
+        (req.method === 'POST' &&
+          req.path === '/books' &&
+          (req.is('application/pdf') || req.is('application/epub+zip')))
       ))
   )
     return res.sendStatus(403);

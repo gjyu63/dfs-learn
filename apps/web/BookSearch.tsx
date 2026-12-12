@@ -1,3 +1,4 @@
+import type { EpubBook } from './epub.ts';
 import type { Viewer } from '@embedpdf/viewer-react';
 import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
@@ -6,6 +7,8 @@ import { api } from './api.ts';
 
 export function BookSearch({
   viewer,
+  epub,
+  ebook,
   id,
   provider,
   disabled,
@@ -14,6 +17,8 @@ export function BookSearch({
   type,
 }: {
   viewer?: Viewer;
+  epub: boolean;
+  ebook?: EpubBook;
   id: string;
   provider: string;
   disabled: boolean;
@@ -23,19 +28,59 @@ export function BookSearch({
 }) {
   const [count, setCount] = useState(0);
   const [ready, setReady] = useState(false);
-  const [status, setStatus] = useState('Opening PDF…');
+  const [status, setStatus] = useState('Opening book…');
   useEffect(
     () => viewer?.watch(() => viewer.get('stage').getPageCount(), setCount, { immediate: true }),
     [viewer],
   );
   useEffect(() => {
-    if (!viewer || !count) return;
+    if (epub ? !ebook : !viewer || !count) return;
     let stopped = false;
-    const prepare = async (v: Viewer) => {
+    const path = 'books/' + id + '/index';
+    const prepare = async (v?: Viewer) => {
+      if (ebook) {
+        let state = await api(path);
+        if (!state.total || state.indexed !== state.total) {
+          const parts = await ebook.passages(
+            (i) =>
+              setStatus(
+                'Preparing search locally · ' + i + ' of ' + ebook.sections.length + ' sections',
+              ),
+            () => stopped,
+          );
+          if (stopped) return;
+          if (!parts.length) throw Error('No searchable text found in this EPUB.');
+          if (state.total && state.total !== parts.length)
+            throw Error('The EPUB index is out of date.');
+          while (state.indexed < parts.length && !stopped) {
+            setStatus(
+              'Saving search locally · ' + state.indexed + ' of ' + parts.length + ' passages',
+            );
+            const batch = parts.slice(state.indexed, state.indexed + 32);
+            state = await api(path, {
+              start: state.indexed,
+              total: parts.length,
+              pages: batch.map((p) => p.text),
+              locations: batch.map((p) => p.location),
+            });
+          }
+        }
+        if (stopped) return;
+        if (!state.readable) throw Error('No searchable text found in this EPUB.');
+        setStatus(
+          'Search ready · ' +
+            state.readable +
+            ' searchable ' +
+            (state.readable === 1 ? 'passage' : 'passages'),
+        );
+        setReady(true);
+        return;
+      }
+      if (!v) return;
       const selection = v.get('selection');
       if (!selection.canCopy()) throw Error('This PDF does not allow text extraction.');
       if (count > limits.pages) throw Error('Book search supports up to 10,000 pages.');
-      const path = 'books/' + id + '/index';
+
       let state = await api(path);
       if (stopped) return;
       const refs = v.documents.listPages();
@@ -71,13 +116,13 @@ export function BookSearch({
         setStatus(
           e instanceof TypeError
             ? 'Preparation was interrupted. Reopen Ask the book to resume.'
-            : e.message || 'Unable to prepare this PDF. Reopen Ask the book to retry.',
+            : e.message || 'Unable to prepare this book. Reopen Ask the book to retry.',
         );
     });
     return () => {
       stopped = true;
     };
-  }, [viewer, count, id]);
+  }, [viewer, count, id, epub, ebook]);
   return (
     <form
       className="bookAsk"
@@ -107,7 +152,8 @@ export function BookSearch({
             limits.searches +
             ' searches and ' +
             limits.reads +
-            ' page reads. This may use quota.'}
+            (epub ? ' passage reads.' : ' page reads.') +
+            ' This may use quota.'}
       </small>
       <button className="primary" disabled={!ready || disabled || !question.trim()}>
         <Search />

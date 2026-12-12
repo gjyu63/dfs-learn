@@ -9,14 +9,18 @@ import { bookLimits as limits } from '../../packages/contracts/index.ts';
 test('Book MCP scopes pages to one session, bounds excerpts and shares limits across connections', async () => {
   const db = new DatabaseSync(':memory:');
   db.exec(
-    'CREATE TABLE book_text(sessionId TEXT,page INTEGER,text TEXT,PRIMARY KEY(sessionId,page))',
+    'CREATE TABLE book_text(sessionId TEXT,page INTEGER,text TEXT,location TEXT,PRIMARY KEY(sessionId,page))',
   );
-  const insert = db.prepare('INSERT INTO book_text VALUES (?,?,?)');
+  const insert = db.prepare('INSERT INTO book_text VALUES (?,?,?,NULL)');
   insert.run('other', 1, 'secret');
   for (let i = 1; i <= 8; i++) insert.run('book', i, 'Chapter ' + i + ' ' + 'a'.repeat(3500));
   db.prepare('UPDATE book_text SET text=? WHERE sessionId=? AND page=1').run(
     'İ'.repeat(100) + 'N[ee]dle',
     'book',
+  );
+  const location = { section: 4, offset: 51, title: 'Private chapter title' };
+  db.prepare("UPDATE book_text SET location=? WHERE sessionId='book' AND page IN (3,8)").run(
+    JSON.stringify(location),
   );
   const abort = new AbortController();
   const tools = await openBookTools(db, 'book', 8, abort.signal, () => {});
@@ -44,12 +48,16 @@ test('Book MCP scopes pages to one session, bounds excerpts and shares limits ac
       [3, 4, 5, 6],
     );
     assert.equal(hits[0].snippet.length, limits.snippet);
+    assert(!JSON.stringify(hits).includes(location.title));
+    assert.deepEqual(tools.activity.locations?.[3], location);
     const unicode = await call(a, 'search_book', { query: 'n[ee]dle' });
     assert.deepEqual(unicode.hits, [{ page: 1, offset: 35, snippet: 'İ'.repeat(65) + 'N[ee]dle' }]);
     for (let i = 3; i < limits.searches; i++) await call(a, 'search_book', { query: 'no results' });
     assert.match((await call(b, 'search_book', { query: 'Chapter' })).error, /limit/);
     const first = await call(b, 'read_page', { page: 8 });
     assert.equal(first.excerpt.length, limits.excerpt);
+    assert(!JSON.stringify(first).includes(location.title));
+    assert.deepEqual(tools.activity.locations?.[8], location);
     const next = await call(a, 'read_page', { page: 8, offset: first.nextOffset });
     assert.equal(next.nextOffset, null);
     for (let i = 2; i < limits.reads; i++) await call(a, 'read_page', { page: 8 });

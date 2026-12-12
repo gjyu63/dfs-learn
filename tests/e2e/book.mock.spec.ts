@@ -11,9 +11,9 @@ async function book(page: Page) {
   );
   const buffer = await doc.pdf({ preferCSSPageSize: true });
   await doc.close();
-  await page.getByText('Read a PDF').click();
+  await page.getByText('Read a book').click();
   await page
-    .getByLabel('PDF book')
+    .getByLabel('PDF or EPUB book')
     .setInputFiles({ name: 'Stacks & queues – 例.pdf', mimeType: 'application/pdf', buffer });
   await page.getByText('Open book', { exact: true }).click();
   await expect(page.getByRole('button', { name: '1 / 3' })).toBeVisible();
@@ -122,6 +122,7 @@ test('Quote PDF text, follow the branch, then revisit it by highlight and tree',
     const s = await snapshot(page);
     const anchor = s.nodes[1].bookQuote!;
     expect(anchor.text).toBe('Every stack remembers its last item.');
+    if (!('pages' in anchor)) throw Error('Expected PDF quotation');
     expect(anchor.pages[0].index).toBe(0);
     expect(s.runs[0].contextManifest?.bookQuoteNodeId).toBe(s.activeNodeId);
     expect(
@@ -186,9 +187,9 @@ test('The PDF picker accepts 500 MB and rejects one byte more', async ({ page })
   const app = await serve(home);
   try {
     await page.goto(app.url);
-    await page.getByText('Read a PDF').click();
+    await page.getByText('Read a book').click();
     await expect(page.getByText(/Up to 500 MB/)).toBeVisible();
-    const picker = page.getByLabel('PDF book');
+    const picker = page.getByLabel('PDF or EPUB book');
     const open = page.getByRole('button', { name: 'Open book' });
     // Sparse files exercise browser File.size without transferring a large book.
     for (const extra of [0, 1]) {
@@ -199,7 +200,7 @@ test('The PDF picker accepts 500 MB and rejects one byte more', async ({ page })
       if (!extra) await expect(open).toBeEnabled();
       else await expect(open).toBeDisabled();
     }
-    await expect(page.getByRole('alert')).toContainText('Choose a PDF up to 500 MB.');
+    await expect(page.getByRole('alert')).toContainText('Choose a PDF or EPUB up to 500 MB.');
   } finally {
     await app.stop();
     rmSync(home, { recursive: true, force: true });

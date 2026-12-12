@@ -75,7 +75,7 @@ const quad = z.strictObject({
   lowerLeft: point,
   lowerRight: point,
 });
-export const bookQuote = z
+const pdfQuote = z
   .strictObject({
     text: z.string().trim().min(1).max(4000),
     pages: z
@@ -93,6 +93,20 @@ export const bookQuote = z
       pages.every((p, i) => !i || pages[i - 1].index < p.index) &&
       pages.reduce((sum, p) => sum + p.quads.length, 0) <= 160,
   );
+export const epubLocation = z.strictObject({
+  section: z.int().nonnegative(),
+  offset: z.int().nonnegative(),
+  title: z.string().trim().min(1).max(240),
+});
+export type EpubLocation = z.infer<typeof epubLocation>;
+export const epubQuote = epubLocation
+  .extend({
+    end: z.int().positive(),
+    text: z.string().trim().min(1).max(4000),
+  })
+  .refine((q) => q.end > q.offset);
+export type EpubQuote = z.infer<typeof epubQuote>;
+export const bookQuote = z.union([pdfQuote, epubQuote]);
 export type BookQuote = z.infer<typeof bookQuote>;
 export const bookLimits = {
   searches: 5,
@@ -104,6 +118,7 @@ export const bookLimits = {
   pageChars: 64000,
 };
 export const bookActivity = z.object({
+  locations: z.record(z.string(), epubLocation).optional(),
   searches: z.array(z.string()),
   reads: z.array(z.number()),
   pages: z.array(z.number()),
@@ -217,8 +232,23 @@ export const viewpoint = z.strictObject({
     z.strictObject({ pageHeight: z.number().positive() }),
   ]),
 });
+export const epubPosition = z.strictObject({
+  section: z.int().nonnegative(),
+  offset: z.int().nonnegative(),
+  size: z.int().min(14).max(32),
+  spacing: z.number().min(1.2).max(2.4),
+  theme: z.enum(['paper', 'sepia', 'night']),
+});
+export type EpubPosition = z.infer<typeof epubPosition>;
 export const session = settings.extend({
-  book: z.object({ name: z.string(), position: viewpoint.optional() }).optional(),
+  book: z
+    .object({
+      name: z.string(),
+      format: z.enum(['pdf', 'epub']).optional(),
+      epubPosition: epubPosition.optional(),
+      position: viewpoint.optional(),
+    })
+    .optional(),
   id,
   rootNodeId: id,
   activeNodeId: id,

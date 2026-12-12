@@ -7,6 +7,9 @@ import {
   type Question,
   type Session,
 } from '../../packages/contracts/index.ts';
+import { EpubReader } from './EpubReader.tsx';
+import type { EpubBook } from './epub.ts';
+import type { EpubLocation } from '../../packages/contracts/index.ts';
 import { BookSearch } from './BookSearch.tsx';
 import { Tree } from './Tree.tsx';
 import './book.css';
@@ -60,6 +63,7 @@ const selectionMenu: ViewerConfig = {
 };
 
 function pageLabel(quote: BookQuote) {
+  if ('section' in quote) return quote.title;
   const first = quote.pages[0].index + 1;
   return quote.pages.length === 1
     ? 'Page ' + first
@@ -67,6 +71,7 @@ function pageLabel(quote: BookQuote) {
 }
 
 function reveal(viewer: Viewer | undefined, quote: BookQuote) {
+  if ('section' in quote) return;
   const { index, quads } = quote.pages[0];
   viewer?.tryGet('stage')?.reveal(index, {
     rect: { ...quads[0].upperLeft, width: 1, height: 1 },
@@ -117,7 +122,8 @@ function useHighlights(
       if (marks.has(node.id)) continue;
       const mark = { remove: [] as (() => void)[], refs: new Set<string>() };
       marks.set(node.id, mark);
-      for (const { index, quads } of node.bookQuote!.pages) {
+      if (!node.bookQuote || !('pages' in node.bookQuote)) continue;
+      for (const { index, quads } of node.bookQuote.pages) {
         annotations
           .create(index, {
             subtype: 'highlight',
@@ -144,7 +150,7 @@ function useHighlights(
 type Props = {
   session: Session;
   branch?: Question;
-  children: (goPage: (page: number) => void) => ReactNode;
+  children: (goPage: (page: number, location?: EpubLocation) => void) => ReactNode;
   searchBook: (question: string) => Promise<boolean | undefined>;
   busy: boolean;
   available: boolean;
@@ -165,6 +171,9 @@ export default function BookReader({
   submit,
   searchBook,
 }: Props) {
+  const epub = session.book?.format === 'epub';
+  const [ebook, setEbook] = useState<EpubBook>();
+  const [target, setTarget] = useState<EpubLocation>();
   const [viewer, ready] = useState<Viewer>();
   const [draft, setDraft] = useState<BookQuote | 'search'>();
   const [question, type] = useState('');
@@ -175,10 +184,11 @@ export default function BookReader({
   const quote = draft === 'search' ? undefined : draft || branch?.bookQuote;
   const [destination, setDestination] = useState<number>();
   const [positionReady, setPositionReady] = useState(false);
-  function goPage(page: number) {
+  function goPage(page: number, location?: EpubLocation) {
     expand(false);
     if (matchMedia('(max-width:810px)').matches) showBook(true);
-    setDestination(page);
+    if (location) setTarget({ ...location });
+    else setDestination(page);
   }
   useEffect(() => {
     if (!viewer || !positionReady || !destination) return;
@@ -203,7 +213,8 @@ export default function BookReader({
   }
   function jump(passage: BookQuote) {
     expand(false);
-    requestAnimationFrame(() => reveal(viewer, passage));
+    if ('section' in passage) setTarget({ ...passage });
+    else requestAnimationFrame(() => reveal(viewer, passage));
   }
   async function navigate(id: string) {
     if (busy) return;
@@ -220,7 +231,7 @@ export default function BookReader({
   const [previous, setPrevious] = useState(branch);
   useEffect(() => {
     if (branch?.id !== previous?.id) {
-      const passage = branch?.bookQuote || previous?.bookQuote;
+      const passage = branch ? branch.bookQuote : previous?.bookQuote;
       if (!branch) {
         expand(false);
         showBook(false);
@@ -326,25 +337,39 @@ export default function BookReader({
             </button>
           </div>
         )}
-        <PDFViewer
-          src={src}
-          {...selectionMenu}
-          appState={{
-            ask,
-            failed: (message?: string) =>
-              notify(message || 'Select a shorter passage of up to 4,000 characters and 12 pages.'),
-          }}
-          onReady={ready}
-          readOnly
-          features={{
-            documents: false,
-            attachments: false,
-            comments: false,
-            forms: false,
-            signatures: false,
-          }}
-          style={{ flex: 1, minHeight: 0, width: '100%' }}
-        />
+        {epub ? (
+          <EpubReader
+            session={session}
+            book={ebook}
+            ready={setEbook}
+            destination={target}
+            open={navigate}
+            ask={ask}
+            failed={notify}
+          />
+        ) : (
+          <PDFViewer
+            src={src}
+            {...selectionMenu}
+            appState={{
+              ask,
+              failed: (message?: string) =>
+                notify(
+                  message || 'Select a shorter passage of up to 4,000 characters and 12 pages.',
+                ),
+            }}
+            onReady={ready}
+            readOnly
+            features={{
+              documents: false,
+              attachments: false,
+              comments: false,
+              forms: false,
+              signatures: false,
+            }}
+            style={{ flex: 1, minHeight: 0, width: '100%' }}
+          />
+        )}
       </div>
       {panel && (
         <div className="bookPanel">
@@ -380,6 +405,8 @@ export default function BookReader({
           ) : draft === 'search' ? (
             <BookSearch
               viewer={viewer}
+              epub={epub}
+              ebook={ebook}
               id={session.id}
               provider={provider}
               disabled={!available || busy}
@@ -445,7 +472,9 @@ export default function BookReader({
                       {session.providerId === 'mock'
                         ? 'Mock mode uses a sample answer.'
                         : provider +
-                          ' receives the book title, selected text, page numbers and your question. This may use quota.'}
+                          ' receives the book title, selected text, ' +
+                          (epub ? 'chapter' : 'page numbers') +
+                          ' and your question. This may use quota.'}
                     </small>
                     <div className="row">
                       <button

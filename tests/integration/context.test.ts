@@ -75,3 +75,27 @@ test('PDF branches carry their page and quotation without other book discussions
     assert.deepEqual(manifest.children, []);
   }
 });
+
+test('EPUB quotation uses chapter context and only a search branch gets retrieval tools', () => {
+  const s = createSession({ question: 'Transit.epub', providerId: 'mock' });
+  s.book = { format: 'epub', name: s.title };
+  const node = append(s, s.rootNodeId, 'What does this mean?');
+  node.bookQuote = {
+    section: 3,
+    title: 'Boarding',
+    text: 'Ferries stop at dusk.',
+    offset: 8,
+    end: 29,
+  };
+  const passage = build(s, enqueue(s, node.id));
+  assert.match(
+    passage.prompt,
+    /"chapter":"Boarding","section":4,"quotation":"Ferries stop at dusk."/,
+  );
+  assert.doesNotMatch(passage.prompt, /search_book|"offset"|PDF/);
+  const search = append(s, s.rootNodeId, 'Which terminals have a ferry?');
+  search.bookSearch = true;
+  const book = build(s, enqueue(s, search.id), undefined, undefined, () => 8);
+  assert.match(book.prompt, /EPUB with 8 numbered passages/);
+  assert.doesNotMatch(book.prompt, /Ferries stop at dusk/);
+});

@@ -5,3 +5,5 @@ for (const id of ['codex', 'claude', 'agency'] as const)
     id + ' searches a PDF through the configured tools and keeps the branch on reload',
     ({ page }) => searchBook(page, id),
   );
+test('EPUB search cites the right chapter and survives reload', ({ page }) =>
+  searchBook(page, 'codex', false, true));

@@ -5,9 +5,15 @@ import { homedir } from 'node:os';
 import { executable } from '../../packages/agent-providers/codex.ts';
 import { findCli } from '../../packages/agent-providers/cli-process.ts';
 import { serve, temp } from './server.ts';
+import { epub } from '../fixtures/epub.ts';
 import { snapshot } from './helpers.ts';
 
-export async function searchBook(page: Page, id: 'codex' | 'claude' | 'agency', live = false) {
+export async function searchBook(
+  page: Page,
+  id: 'codex' | 'claude' | 'agency',
+  live = false,
+  isEpub = false,
+) {
   const home = temp();
   const fixture = resolve('tests/fixtures/' + id + '.mjs');
   const app = await serve(home, {
@@ -18,36 +24,48 @@ export async function searchBook(page: Page, id: 'codex' | 'claude' | 'agency', 
     ...(id === 'agency' ? { DFS_AGENCY_BIN: fixture, AGENCY_COPILOT_PATH: fixture } : {}),
   });
   try {
-    const doc = await page.context().newPage();
     const key = 'KEY' + Math.floor(1e8 + Math.random() * 1e8),
       marker = 'CODE' + Math.floor(1e8 + Math.random() * 1e8);
-    await doc.setContent(
-      '<style>@page{size:612pt 792pt;margin:60pt;}body{font:18pt Georgia} p{break-after:page}</style><p>Silver Shuttle uses route ' +
-        key +
-        '. Look up this route in the appendix.</p><p>The depot opens at noon on Fridays.</p><p>Appendix for ' +
-        key +
-        '. The verified delivery code is ' +
-        marker +
-        '.</p>',
-    );
-    const buffer = await doc.pdf({ preferCSSPageSize: true });
-    await doc.close();
+    const chapters = [
+      '<p>Silver Shuttle uses route ' + key + '. Look up this route in the appendix.</p>',
+      '<p>The depot opens at noon on Fridays.</p>',
+      '<p>Appendix for ' + key + '. The verified delivery code is ' + marker + '.</p>',
+    ];
+    async function pdf() {
+      const doc = await page.context().newPage();
+      await doc.setContent(
+        '<style>@page{size:612pt 792pt;margin:60pt;}body{font:18pt Georgia} p{break-after:page}</style>' +
+          chapters.join(''),
+      );
+      const buffer = await doc.pdf({ preferCSSPageSize: true });
+      await doc.close();
+      return buffer;
+    }
+    const buffer = isEpub ? await epub(chapters) : await pdf();
     await page.goto(app.url);
-    await page.getByText('Read a PDF').click();
+    await page.getByText('Read a book').click();
     await page
       .getByRole('radio', { name: { codex: 'Codex', claude: 'Claude', agency: 'Agency CP' }[id] })
       .check();
-    await page
-      .getByLabel('PDF book')
-      .setInputFiles({ name: 'Transit.pdf', mimeType: 'application/pdf', buffer });
+    await page.getByLabel('PDF or EPUB book').setInputFiles({
+      name: isEpub ? 'Transit.epub' : 'Transit.pdf',
+      mimeType: isEpub ? 'application/epub+zip' : 'application/pdf',
+      buffer,
+    });
     await page.getByText('Open book', { exact: true }).click();
     await page.getByRole('button', { name: 'Ask the book' }).click();
     await page
       .getByLabel('Ask the book')
       .fill(
-        'Search for Silver Shuttle first. Then search for its route key, read the appendix page and report the exact delivery code. Cite both pages.',
+        isEpub
+          ? 'Search for Silver Shuttle first. Then search for its route key, read the appendix passage and report the exact delivery code. Cite both passages with the specified Markdown links.'
+          : 'Search for Silver Shuttle first. Then search for its route key, read the appendix page and report the exact delivery code. Cite both pages.',
       );
-    await expect(page.getByText('3 of 3 pages have searchable text.')).toBeVisible();
+    await expect(
+      page.getByText(
+        isEpub ? 'Search ready · 3 searchable passages' : '3 of 3 pages have searchable text.',
+      ),
+    ).toBeVisible();
     expect((await snapshot(page)).runs).toHaveLength(0);
     await page.getByRole('button', { name: 'Search book' }).click();
     async function completed(count: number) {
@@ -97,13 +115,21 @@ export async function searchBook(page: Page, id: 'codex' | 'claude' | 'agency', 
       await expect(page.locator('.bookCitation')).toHaveCount(2);
       await expect(page.locator('article a')).toHaveCount(0);
     }
-    await page.getByRole('button', { name: 'p. 3', exact: true }).first().click();
-    await expect(page.getByRole('button', { name: '3 / 3' })).toBeVisible();
+    await page
+      .getByRole('button', { name: isEpub ? 'Appendix' : 'p. 3', exact: true })
+      .first()
+      .click();
+    if (isEpub) {
+      expect(activity.locations?.[3]).toMatchObject({ section: 2, title: 'Appendix' });
+      await expect(page.locator('.epubText')).toContainText(marker);
+    } else await expect(page.getByRole('button', { name: '3 / 3' })).toBeVisible();
     await page.reload();
     await page
       .getByLabel('Follow-up question')
       .fill(
-        'Read page 3 again. Does the appendix confirm that exact delivery code? Repeat it and cite the page.',
+        isEpub
+          ? 'Read passage 3 again. Repeat its exact delivery code and cite the chapter.'
+          : 'Read page 3 again. Does the appendix confirm that exact delivery code? Repeat it and cite the page.',
       );
     await page.getByText('Add child', { exact: true }).click();
     const second = await completed(2);

@@ -1,5 +1,9 @@
 {
   "name": "@dfs-learn/web",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "character-entities": "2.0.2",
+    "foliate-js": "1.0.1"
+  }
 }

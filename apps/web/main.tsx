@@ -11,6 +11,7 @@ import {
   suggestionsFor,
   run,
   session,
+  type EpubLocation,
   type ModelChoice,
   type Session,
   type Question,
@@ -71,9 +72,9 @@ function App({
   function chooseBook(value?: File) {
     if (!value) return;
     warn('');
-    if (value.size > pdfLimitBytes || !value.name.toLowerCase().endsWith('.pdf')) {
+    if (value.size > pdfLimitBytes || !/\.(pdf|epub)$/i.test(value.name)) {
       setFile(undefined);
-      warn(`Choose a PDF up to ${pdfLimitMB} MB.`);
+      warn(`Choose a PDF or EPUB up to ${pdfLimitMB} MB.`);
     } else setFile(value);
   }
   const [folderPath, setFolderPath] = useState(pending?.workspace);
@@ -235,7 +236,9 @@ function App({
     change(branch + '/understanding', { understanding, back }, 'PATCH');
   }
   const activity = s?.runs.find((r) => r.id === answer?.runId)?.bookActivity;
-  const renderStudy = (study: (jump?: (page: number) => void) => React.ReactNode) =>
+  const renderStudy = (
+    study: (jump?: (page: number, location?: EpubLocation) => void) => React.ReactNode,
+  ) =>
     s?.book ? (
       <React.Suspense fallback={<p className="bookLoading">Opening reader…</p>}>
         <BookReader
@@ -420,7 +423,7 @@ function App({
                 <MessageSquare /> Ask a question
               </button>
               <button disabled={busy} aria-pressed={reading} onClick={() => setReading(true)}>
-                <BookOpen /> Read a PDF
+                <BookOpen /> Read a book
               </button>
             </div>
             <form
@@ -450,16 +453,16 @@ function App({
                   }}
                 >
                   <FileUp size={28} />
-                  <strong>{file?.name || 'Drop a PDF here or browse'}</strong>
+                  <strong>{file?.name || 'Drop a PDF or EPUB here or browse'}</strong>
                   <small>
                     {file
-                      ? (file.size / 1024 / 1024).toFixed(2) + ' MB · Choose another PDF'
+                      ? (file.size / 1024 / 1024).toFixed(2) + ' MB · Choose another book'
                       : `Up to ${pdfLimitMB} MB · A local copy is saved with this session`}
                   </small>
                   <input
-                    aria-label="PDF book"
+                    aria-label="PDF or EPUB book"
                     type="file"
-                    accept=".pdf,application/pdf"
+                    accept=".pdf,.epub,application/pdf,application/epub+zip"
                     onChange={(e) => chooseBook(e.target.files?.[0])}
                   />
                 </label>
@@ -664,9 +667,11 @@ function App({
                           activity?.pages.includes(Number(href.slice(6))) ? (
                             <button
                               className="bookCitation"
-                              onClick={() => jump(Number(href.slice(6)))}
+                              onClick={() =>
+                                jump(Number(href.slice(6)), activity.locations?.[href.slice(6)])
+                              }
                             >
-                              p. {href.slice(6)}
+                              {activity.locations?.[href.slice(6)]?.title || 'p. ' + href.slice(6)}
                             </button>
                           ) : !activity && href && /^https?:\/\//.test(href) ? (
                             <a href={href} target="_blank" rel="noopener noreferrer">
@@ -684,14 +689,27 @@ function App({
                     <details className="bookEvidence" key={'pages-' + answer?.id}>
                       <summary>
                         Book search · {activity.pages.length}{' '}
-                        {activity.pages.length === 1 ? 'page' : 'pages'} consulted
+                        {s.book?.format === 'epub'
+                          ? activity.pages.length === 1
+                            ? 'passage'
+                            : 'passages'
+                          : activity.pages.length === 1
+                            ? 'page'
+                            : 'pages'}{' '}
+                        consulted
                       </summary>
                       {!!activity.searches.length && (
                         <p>Searched for {activity.searches.map((q) => '“' + q + '”').join(', ')}</p>
                       )}
                       {activity.pages.map((page) => (
-                        <button key={page} className="link" onClick={() => jump(page)}>
-                          Page {page}
+                        <button
+                          key={page}
+                          className="link"
+                          onClick={() => jump(page, activity.locations?.[page])}
+                        >
+                          {activity.locations?.[page]
+                            ? activity.locations[page].title + ' · Passage ' + page
+                            : 'Page ' + page}
                         </button>
                       ))}
                     </details>
