@@ -22,7 +22,7 @@ test('M01 M02 M04 M05 • explore, return, restore and restart', async ({ page }
     await expect(page.locator('pre code')).toContainText('explore');
     for (let i = 1; i <= 5; i++) await add('Step ' + i);
     await expect(page.locator('nav button')).toHaveCount(6);
-    await expect(page.locator('.frame path[stroke="#bdbbcc"]')).toHaveCount(5);
+    await expect(page.locator('.frame path[stroke="#c4c5c7"]')).toHaveCount(5);
     await page.reload();
     await heading('Step 5');
     await app.stop();

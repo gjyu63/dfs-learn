@@ -25,7 +25,6 @@ import {
   Check,
   ChevronRight,
   FolderOpen,
-  GitFork,
   LockKeyhole,
   Plus,
   Trash2,
@@ -220,12 +219,7 @@ function App({
         ))}
       </datalist>
       <header>
-        <div className="brand">
-          <b>
-            <GitFork />
-          </b>
-          DFS Learn
-        </div>
+        <div className="brand">DFS Learn</div>
         {!!sessions.length && (
           <label className="switch">
             <FolderOpen />
@@ -269,7 +263,7 @@ function App({
           )}
         </span>
         <button
-          className="outline"
+          className="soft"
           disabled={busy}
           onClick={() => {
             show(undefined);
@@ -362,12 +356,6 @@ function App({
       {!s || !n ? (
         <main className="welcome">
           <div className="intro">
-            <div className="motif" aria-hidden>
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
             <h1>What do you want to understand?</h1>
             <p>Start with a question. Follow each idea as deep as you like.</p>
             <form
@@ -692,7 +680,7 @@ function App({
               )}
               <div className="actions">
                 {n.parentId && (
-                  <button onClick={() => select(n.parentId!)}>
+                  <button className="link" onClick={() => select(n.parentId!)}>
                     <ArrowUpLeft />
                     Parent
                   </button>

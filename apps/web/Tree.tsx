@@ -40,8 +40,9 @@ export function Tree({
     if (!closed.includes(n.id)) children.forEach((k) => visit(k, depth + 1, index));
   }
   visit(nodes[0]);
-  const w = 300 + Math.max(...rows.map((r) => r.depth)) * 26,
-    h = rows.length * 68 + 32;
+  // Rows are 44px tall on a 48px pitch; each level indents 28px.
+  const w = 288 + Math.max(...rows.map((r) => r.depth)) * 28,
+    h = rows.length * 48 + 28;
   useLayoutEffect(() => {
     let n = nodes.find((x) => x.id === s.activeNodeId);
     const parents: string[] = [];
@@ -52,9 +53,12 @@ export function Tree({
     collapse((c) => c.filter((id) => !parents.includes(id)));
   }, [s.activeNodeId]);
   useLayoutEffect(() => {
-    board.current
-      ?.querySelector('[aria-current]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // Scroll the whole row, so its collapse control comes into view with the label.
+    // A zoomed row wider than the pane keeps its label start in view instead.
+    const node = board.current?.querySelector('[aria-current]');
+    const row = node?.closest('.branch');
+    const fits = row && row.getBoundingClientRect().width + 24 <= frame.current!.clientWidth;
+    (fits ? row : node)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [s.activeNodeId, rows.length]);
   const drag = useRef<number[] | null>(null);
   return (
@@ -70,8 +74,7 @@ export function Tree({
         <div className="counts">
           {(['unresolved', 'resolved', 'blackbox'] as const).map((k) => (
             <span key={k}>
-              <i className={k} />
-              {nodes.filter((n) => n.understanding === k).length} {k}
+              <b>{nodes.filter((n) => n.understanding === k).length}</b> {k}
             </span>
           ))}
         </div>
@@ -93,11 +96,12 @@ export function Tree({
         }}
         onLostPointerCapture={() => (drag.current = null)}
       >
-        <div style={{ width: w * zoom, height: h * zoom, overflow: 'hidden' }}>
+        <div style={{ width: w * zoom, minWidth: '100%', height: h * zoom, overflow: 'hidden' }}>
           <div
             ref={board}
             style={{
-              width: w,
+              // Fill the pane when the tree is narrower, so rows span its width.
+              width: 100 / zoom + '%',
               height: h,
               transform: 'scale(' + zoom + ')',
               position: 'relative',
@@ -110,8 +114,8 @@ export function Tree({
                   parent >= 0 && (
                     <path
                       key={n.id}
-                      d={`M${depth * 26 + 16} ${parent * 68 + 46} V${i * 68 + 35} q0 11 11 11 h10`}
-                      stroke="#bdbbcc"
+                      d={`M${depth * 28 + 4} ${parent * 48 + 60} V${i * 48 + 31} q0 7 7 7`}
+                      stroke="#c4c5c7"
                       strokeWidth="1.5"
                       fill="none"
                     />
@@ -122,7 +126,12 @@ export function Tree({
               <div
                 key={n.id}
                 className={'branch ' + (n.id === s.activeNodeId ? 'selected' : '')}
-                style={{ left: 18 + depth * 26, top: 20 + i * 68 }}
+                style={{
+                  left: 12 + depth * 28,
+                  top: 16 + i * 48,
+                  // Span the visible pane, never wider, so the label and chevron stay in view.
+                  width: `max(264px, calc(100cqw / ${zoom} - ${24 + depth * 28}px))`,
+                }}
               >
                 <button
                   className="node"
