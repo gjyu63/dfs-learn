@@ -49,7 +49,7 @@ export function api(store: Store, manager: Manager) {
   });
   router.post(
     '/books',
-    raw({ type: 'application/pdf', limit: '100mb', inflate: false }),
+    raw({ type: 'application/pdf', limit: c.pdfLimitBytes, inflate: false }),
     (req, res) => {
       if (
         !Buffer.isBuffer(req.body) ||

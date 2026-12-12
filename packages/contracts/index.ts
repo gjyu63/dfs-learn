@@ -178,6 +178,8 @@ export const run = z.object({
     .optional(),
   errorCode: z.string().nullable(),
 });
+export const pdfLimitMB = 500;
+export const pdfLimitBytes = pdfLimitMB * 1024 * 1024;
 export const bookSettings = create.omit({ question: true, workspaceId: true, title: true }).extend({
   name: z.string().trim().min(1).max(255),
 });

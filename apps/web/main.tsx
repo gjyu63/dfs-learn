@@ -5,6 +5,8 @@ import { usePassage } from './passage.ts';
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  pdfLimitBytes,
+  pdfLimitMB,
   providers,
   suggestionsFor,
   run,
@@ -69,9 +71,9 @@ function App({
   function chooseBook(value?: File) {
     if (!value) return;
     warn('');
-    if (value.size > 100 * 1024 * 1024 || !value.name.toLowerCase().endsWith('.pdf')) {
+    if (value.size > pdfLimitBytes || !value.name.toLowerCase().endsWith('.pdf')) {
       setFile(undefined);
-      warn('Choose a PDF up to 100 MB.');
+      warn(`Choose a PDF up to ${pdfLimitMB} MB.`);
     } else setFile(value);
   }
   const [folderPath, setFolderPath] = useState(pending?.workspace);
@@ -448,7 +450,7 @@ function App({
                   <small>
                     {file
                       ? (file.size / 1024 / 1024).toFixed(2) + ' MB · Choose another PDF'
-                      : 'Up to 100 MB · A local copy is saved with this session'}
+                      : `Up to ${pdfLimitMB} MB · A local copy is saved with this session`}
                   </small>
                   <input
                     aria-label="PDF book"

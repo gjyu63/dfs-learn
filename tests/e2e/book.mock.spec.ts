@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import { rmSync } from 'node:fs';
+import { rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve, temp } from './server.ts';
 import { snapshot } from './helpers.ts';
 
@@ -174,6 +175,31 @@ test('Quote PDF text, follow the branch, then revisit it by highlight and tree',
     await page.getByText('Back to question').click();
     await expect(quote).toBeVisible();
     expect((await snapshot(page)).runs).toHaveLength(2);
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('The PDF picker accepts 500 MB and rejects one byte more', async ({ page }) => {
+  const home = temp();
+  const app = await serve(home);
+  try {
+    await page.goto(app.url);
+    await page.getByText('Read a PDF').click();
+    await expect(page.getByText(/Up to 500 MB/)).toBeVisible();
+    const picker = page.getByLabel('PDF book');
+    const open = page.getByRole('button', { name: 'Open book' });
+    // Sparse files exercise browser File.size without transferring a large book.
+    for (const extra of [0, 1]) {
+      const file = join(home, 'book-' + extra + '.pdf');
+      writeFileSync(file, '');
+      truncateSync(file, 500 * 1024 * 1024 + extra);
+      await picker.setInputFiles(file);
+      if (!extra) await expect(open).toBeEnabled();
+      else await expect(open).toBeDisabled();
+    }
+    await expect(page.getByRole('alert')).toContainText('Choose a PDF up to 500 MB.');
   } finally {
     await app.stop();
     rmSync(home, { recursive: true, force: true });
