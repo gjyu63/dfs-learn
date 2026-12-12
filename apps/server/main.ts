@@ -53,23 +53,20 @@ app.use((req, res, next) => {
 });
 app.get('/health', (_, res) => res.json({ ready: true }));
 app.use(express.static(resolve(import.meta.dirname, '../web/dist')));
-app.use(
-  '/api/v1',
-  (req, res, next) => {
-    if (
-      req.method !== 'GET' &&
-      (req.headers.origin !== origin ||
-        !(
-          req.is('application/json') ||
-          (req.method === 'POST' && req.path === '/books' && req.is('application/pdf'))
-        ))
-    )
-      return res.sendStatus(403);
-    next();
-  },
-  express.json({ limit: '64kb' }),
-);
-app.post('/api/v1/login', (req, res) => {
+app.use('/api/v1', (req, res, next) => {
+  if (
+    req.method !== 'GET' &&
+    (req.headers.origin !== origin ||
+      !(
+        req.is('application/json') ||
+        (req.method === 'POST' && req.path === '/books' && req.is('application/pdf'))
+      ))
+  )
+    return res.sendStatus(403);
+  next();
+});
+const json = express.json({ limit: '64kb' });
+app.post('/api/v1/login', json, (req, res) => {
   const item = tickets.take(req.body?.ticket);
   if (!item) return res.sendStatus(403);
   res
@@ -81,6 +78,8 @@ app.use('/api/v1', (req, res, next) => {
     return res.sendStatus(401);
   next();
 });
+app.post('/api/v1/books/:id/index', express.json({ limit: '2mb' }));
+app.use('/api/v1', json);
 const store = new Store(db);
 const lease = recover(home, store);
 const manager = new Manager(store, providers, new Workspaces(db, home));

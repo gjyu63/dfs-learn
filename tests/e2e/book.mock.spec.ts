@@ -205,3 +205,59 @@ test('The PDF picker accepts 500 MB and rejects one byte more', async ({ page })
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('Book search resumes local preparation, rejects ungrounded answers and preserves mobile navigation', async ({
+  page,
+  request,
+}) => {
+  const home = temp(),
+    app = await serve(home, { DFS_MOCK_SCRIPT: 'skip-tools,ok' });
+  try {
+    await page.goto(app.url);
+    await book(page);
+    const s = await snapshot(page);
+    const origin = new URL(app.url).origin;
+    const path = origin + '/api/v1/books/' + s.id + '/index';
+    const post = (data: object) => page.request.post(path, { headers: { Origin: origin }, data });
+    expect((await request.get(path)).status()).toBe(401);
+    expect((await post({ start: 0, total: 3, pages: ['First page'] })).ok()).toBeTruthy();
+    expect((await post({ start: 0, total: 3, pages: ['Overwrite'] })).status()).toBe(409);
+    expect(
+      (
+        await page.request.post(origin + '/api/v1/nodes/' + s.rootNodeId + '/children', {
+          headers: { Origin: origin, 'Idempotency-Key': crypto.randomUUID() },
+          data: { question: 'Search?', bookSearch: true },
+        })
+      ).status(),
+    ).toBe(409);
+    await page.setViewportSize({ width: 390, height: 840 });
+    await page.getByRole('button', { name: 'Ask the book' }).click();
+    await expect(page.getByText('3 of 3 pages have searchable text.')).toBeVisible();
+    expect((await snapshot(page)).runs).toHaveLength(0);
+    await page.getByLabel('Ask the book').fill('Find the end');
+    await page.getByRole('button', { name: 'Search book' }).click();
+    await expect(page.getByText(/did not consult the book/)).toBeVisible();
+    expect((await snapshot(page)).revisions).toHaveLength(0);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.getByRole('button', { name: 'p. 3' }).click();
+    await expect(page.getByRole('button', { name: '3 / 3' })).toBeVisible();
+    await page.getByText('Back to question').click();
+    await expect(page.locator('.bookEvidence')).toHaveCount(1);
+    await page.getByTitle('Session settings').click();
+    page.once('dialog', (d) => d.accept());
+    await page.getByText('Delete session').click();
+    await expect(page.getByLabel('Root question')).toBeVisible();
+    expect((await page.request.get(path)).status()).toBe(404);
+    const { DatabaseSync } = await import('node:sqlite');
+    const db = new DatabaseSync(join(home, 'learning.sqlite'), { readOnly: true });
+    try {
+      for (const table of ['book_index', 'book_text'])
+        expect(db.prepare('SELECT * FROM ' + table).all()).toEqual([]);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await app.stop();
+    rmSync(home, { recursive: true, force: true });
+  }
+});

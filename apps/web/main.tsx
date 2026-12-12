@@ -234,7 +234,8 @@ function App({
       return;
     change(branch + '/understanding', { understanding, back }, 'PATCH');
   }
-  const renderStudy = (study: React.ReactNode) =>
+  const activity = s?.runs.find((r) => r.id === answer?.runId)?.bookActivity;
+  const renderStudy = (study: (jump?: (page: number) => void) => React.ReactNode) =>
     s?.book ? (
       <React.Suspense fallback={<p className="bookLoading">Opening reader…</p>}>
         <BookReader
@@ -246,15 +247,18 @@ function App({
           select={select}
           available={provider.available}
           undo={(id) => change('deletions/' + id + '/restore', {})}
+          searchBook={(question) =>
+            change('nodes/' + s.rootNodeId + '/children', { question, bookSearch: true })
+          }
           submit={(question, bookQuote) =>
             change('nodes/' + s.rootNodeId + '/children', { question, bookQuote })
           }
         >
-          {n?.parentId ? study : null}
+          {(jump) => (n?.parentId ? study(jump) : null)}
         </BookReader>
       </React.Suspense>
     ) : (
-      study
+      study()
     );
   return (
     <>
@@ -543,7 +547,7 @@ function App({
           </div>
         </main>
       ) : (
-        renderStudy(
+        renderStudy((jump) => (
           <div className="workspace" role={s.book ? undefined : 'main'} inert={busy}>
             {!s.book && (
               <Tree
@@ -654,7 +658,17 @@ function App({
                       components={{
                         img: () => null,
                         a: ({ href, children }) =>
-                          href && /^https?:\/\//.test(href) ? (
+                          jump &&
+                          href &&
+                          /^#page-[1-9]\d*$/.test(href) &&
+                          activity?.pages.includes(Number(href.slice(6))) ? (
+                            <button
+                              className="bookCitation"
+                              onClick={() => jump(Number(href.slice(6)))}
+                            >
+                              p. {href.slice(6)}
+                            </button>
+                          ) : !activity && href && /^https?:\/\//.test(href) ? (
                             <a href={href} target="_blank" rel="noopener noreferrer">
                               {children}
                             </a>
@@ -666,6 +680,22 @@ function App({
                       {answer?.markdown}
                     </Markdown>
                   </article>
+                  {activity && jump && (
+                    <details className="bookEvidence" key={'pages-' + answer?.id}>
+                      <summary>
+                        Book search · {activity.pages.length}{' '}
+                        {activity.pages.length === 1 ? 'page' : 'pages'} consulted
+                      </summary>
+                      {!!activity.searches.length && (
+                        <p>Searched for {activity.searches.map((q) => '“' + q + '”').join(', ')}</p>
+                      )}
+                      {activity.pages.map((page) => (
+                        <button key={page} className="link" onClick={() => jump(page)}>
+                          Page {page}
+                        </button>
+                      ))}
+                    </details>
+                  )}
                   {answer && (
                     <Sources
                       key={answer.id}
@@ -828,8 +858,8 @@ function App({
                 </form>
               </div>
             </section>
-          </div>,
-        )
+          </div>
+        ))
       )}
     </>
   );

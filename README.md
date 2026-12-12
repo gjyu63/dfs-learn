@@ -90,11 +90,15 @@ To switch projects in an existing session, open **Session settings**, choose a f
 
 In **New session**, choose **Read a PDF**, drop in a book (up to 500 MB), pick a provider, and click **Open book**. Use the toolbar to search, browse thumbnails, or follow the book’s outline when available. Reading needs no model calls. DFS Learn saves a local copy and your reading position in the session database. Deleting the session removes that copy and leaves the original file alone.
 
-Select a few lines and click **Ask AI**. Check the quotation, type your question or choose **Explain this passage**, then click **Ask AI** to send it. The provider gets the book title, page numbers, quoted text and your question. Follow-ups include the discussion on that branch. Each new quotation starts its own branch. The full PDF stays on your computer.
+**For a passage**, select a few lines and click **Ask AI**. Check the quotation, type your question or choose **Explain this passage**, then click **Ask AI** to send it. The provider gets the book title, page numbers, quoted text and your question. Follow-ups include the discussion on that branch. Each new quotation starts its own branch. The full PDF stays on your computer.
+
+**For a question across chapters**, click **Ask the book**. Try *Where does the author first define consistency, and which example later shows it breaking down?* The reader prepares a searchable copy of the text locally the first time. You can type while it works. No AI call happens until you click **Search book**.
+
+The agent picks search terms, follows clues, and reads excerpts from relevant pages. Each answer gets up to five searches and six page reads. The provider receives your question, title, branch context and retrieved text. Click a page citation to jump there, or expand **Book search** below the answer to check the searches and pages consulted. Search can miss things, especially in diagrams or unusual layouts. Follow-ups in this branch can search again.
 
 Expand the discussion for more room, or click **Go to quote** to find the passage. **Resolve & return** takes you up one level and eventually back to the book. Click a yellow highlight or open **Question tree** to revisit a discussion.
 
-This mode needs selectable text. For a scanned book, run OCR first. You can quote up to 4,000 characters at a time.
+Both kinds of questions need selectable text. For a scanned book, run OCR first. You can quote up to 4,000 characters at a time.
 
 ## Come back later
 

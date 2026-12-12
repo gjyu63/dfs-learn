@@ -101,6 +101,13 @@ else if (args.includes('--input-format')) {
         'Claude fixture ' +
         (args.includes('--model') ? value('--model') : 'default') +
         (args.includes('--effort') ? ' ' + value('--effort') : '');
+      if (args.includes('--mcp-config')) {
+        if (value('--allowedTools') !== 'mcp__dfs_book__search_book,mcp__dfs_book__read_page')
+          process.exit(8);
+        data.markdown = await (
+          await import('./book-tools.mjs')
+        ).consult(JSON.parse(value('--mcp-config')).mcpServers.dfs_book.url, prompt);
+      }
       data.sources = [];
     }
     if (prompt === 'invalid') data.suggestions.pop();

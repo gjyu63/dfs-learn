@@ -1,3 +1,4 @@
+import { indexRoutes } from './book-index.ts';
 import { Manager } from './manager.ts';
 import { transaction } from '../../packages/learning-core/db.ts';
 import { Router, raw, type ErrorRequestHandler } from 'express';
@@ -23,6 +24,7 @@ export const errors: ErrorRequestHandler = (e, _req, res, _next) => {
 };
 export function api(store: Store, manager: Manager) {
   const router = Router();
+  indexRoutes(router, store.db);
 
   router.get('/workspaces', (_, res) =>
     res.json(store.db.prepare('SELECT * FROM workspaces ORDER BY approvedAt DESC').all()),
@@ -108,10 +110,11 @@ export function api(store: Store, manager: Manager) {
         const s = store.get(store.lookup(req.params.id));
         const data = c.child.parse(req.body);
         const fromBook = !!s.book && req.params.id === s.rootNodeId;
-        if (fromBook !== !!data.bookQuote)
-          throw new Problem('Start a book branch from a selected passage.');
+        if (fromBook !== !!(data.bookQuote || data.bookSearch))
+          throw new Problem('Choose Ask the book or select a passage to start a book branch.');
         const n = append(s, req.params.id, data.question);
         if (data.bookQuote) n.bookQuote = data.bookQuote;
+        if (data.bookSearch) n.bookSearch = true;
         if (data.suggestionRevisionId) {
           const answer = s.revisions.find(
             (a) => a.nodeId === n.parentId && a.id === data.suggestionRevisionId,

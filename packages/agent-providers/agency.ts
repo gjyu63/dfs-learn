@@ -190,30 +190,46 @@ export class Agency implements AgentProvider {
       writeFileSync(join(settings, 'settings.json'), localSettings);
       // Keep the user's inference profile unchanged. Only the read-only helper
       // sees the approved path; it is never trusted as engine configuration.
-      const tools = root
+      const tools = request.bookUrl
         ? [
             '--additional-mcp-config',
             JSON.stringify({
               mcpServers: {
-                dfs_workspace: {
-                  type: 'stdio',
-                  command: process.execPath,
-                  cwd: dir,
-                  args: [
-                    '--import',
-                    import.meta.resolve('tsx'),
-                    fileURLToPath(new URL('./workspace-reader.ts', import.meta.url)),
-                    root,
-                  ],
-                  tools: ['read', 'list'],
+                dfs_book: {
+                  type: 'http',
+                  url: request.bookUrl,
+                  tools: ['search_book', 'read_page'],
                 },
               },
             }),
-            '--available-tools=dfs_workspace-read,dfs_workspace-list',
-            '--allow-tool=dfs_workspace(read)',
-            '--allow-tool=dfs_workspace(list)',
+            '--available-tools=dfs_book-search_book,dfs_book-read_page',
+            '--allow-tool=dfs_book(search_book)',
+            '--allow-tool=dfs_book(read_page)',
           ]
-        : ['--available-tools=view', '--excluded-tools=view', '--deny-tool=read'];
+        : root
+          ? [
+              '--additional-mcp-config',
+              JSON.stringify({
+                mcpServers: {
+                  dfs_workspace: {
+                    type: 'stdio',
+                    command: process.execPath,
+                    cwd: dir,
+                    args: [
+                      '--import',
+                      import.meta.resolve('tsx'),
+                      fileURLToPath(new URL('./workspace-reader.ts', import.meta.url)),
+                      root,
+                    ],
+                    tools: ['read', 'list'],
+                  },
+                },
+              }),
+              '--available-tools=dfs_workspace-read,dfs_workspace-list',
+              '--allow-tool=dfs_workspace(read)',
+              '--allow-tool=dfs_workspace(list)',
+            ]
+          : ['--available-tools=view', '--excluded-tools=view', '--deny-tool=read'];
       const args = [
         'cp',
         '--copilot-path',

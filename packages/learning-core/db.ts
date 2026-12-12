@@ -6,6 +6,14 @@ const migrations = [
  CREATE TABLE requests(id TEXT PRIMARY KEY, digest TEXT NOT NULL, result TEXT NOT NULL);`,
   `CREATE TABLE workspaces(id TEXT PRIMARY KEY,canonicalPath TEXT UNIQUE NOT NULL,approvedAt TEXT NOT NULL);`,
   `CREATE TABLE books(sessionId TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE, pdf BLOB NOT NULL);`,
+  `CREATE TABLE book_text (
+    sessionId TEXT NOT NULL REFERENCES books(sessionId) ON DELETE CASCADE,
+    page INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(sessionId, page)
+  ) WITHOUT ROWID;
+  CREATE TABLE book_index (
+    sessionId TEXT PRIMARY KEY REFERENCES books(sessionId) ON DELETE CASCADE,
+    total INTEGER NOT NULL, indexed INTEGER NOT NULL, readable INTEGER NOT NULL, chars INTEGER NOT NULL
+  );`,
 ];
 export function transaction<T>(db: DatabaseSync, action: () => T) {
   db.exec('BEGIN IMMEDIATE');

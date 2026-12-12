@@ -1,3 +1,5 @@
+import { readyBook } from './book-index.ts';
+import { openBookTools } from '../../packages/agent-providers/book-tools.ts';
 import type { Workspaces } from './workspaces.ts';
 import { EventEmitter } from 'node:events';
 import { build } from '../../packages/context-builder/index.ts';
@@ -98,7 +100,9 @@ export class Manager {
       const instructions = workspacePath
         ? provider.workspaceInstructions?.(workspacePath)
         : undefined;
-      const { prompt, manifest } = build(s, run, undefined, instructions);
+      const { prompt, manifest, bookPages } = build(s, run, undefined, instructions, () =>
+        readyBook(this.store.db, s.id),
+      );
       run.contextManifest = manifest;
       const result = { sessionId: s.id, nodeId, runId: run.id };
       this.store.save(s);
@@ -107,6 +111,7 @@ export class Manager {
         .run(id, digest, JSON.stringify(result));
       const req = {
         runId: run.id,
+        bookPages,
         prompt,
         modelId: run.modelId,
         reasoningEffort: run.reasoningEffort,
@@ -183,12 +188,25 @@ export class Manager {
     change((r) =>
       Object.assign(r, { state: 'running', startedAt: now(), message: 'Starting provider' }),
     );
+    let book: Awaited<ReturnType<typeof openBookTools>> | undefined;
     let expired = false;
     const timer = setTimeout(() => {
       expired = true;
       controller.abort();
     }, timeoutMs);
     try {
+      if (req.bookPages) {
+        book = await openBookTools(this.store.db, sid, req.bookPages, signal, (message) => {
+          change((r) => {
+            r.message = message;
+          });
+        });
+        req.bookUrl = book.url;
+        if (signal.aborted) {
+          if (expired) fail('timeout', 'Generation timed out.');
+          return;
+        }
+      }
       let terminal: AgentEvent | undefined;
       for await (const event of provider.generate(req, signal)) {
         if (signal.aborted) continue;
@@ -217,10 +235,18 @@ export class Manager {
           }),
         );
       } else if (terminal?.type === 'completed' && !req.suggestionsOnly) {
+        if (book && !book.activity.searches.length && !book.activity.reads.length) {
+          fail(
+            'book',
+            'The provider did not consult the book. Check that it supports local MCP tools and retry.',
+          );
+          return;
+        }
         const result = c.answer.parse(terminal.answer),
           usage = terminal.usage;
         change((r, s) => {
           r.usage = usage;
+          if (book) r.bookActivity = book.activity;
           finish(s, r, {
             markdown: result.markdown,
             suggestions: result.suggestions,
@@ -237,6 +263,7 @@ export class Manager {
           expired ? 'Generation timed out.' : 'Unable to generate a valid answer.',
         );
     } finally {
+      book?.close();
       clearTimeout(timer);
       try {
         this.store.edit(sid, (s) => {

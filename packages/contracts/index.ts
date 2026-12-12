@@ -94,15 +94,33 @@ export const bookQuote = z
       pages.reduce((sum, p) => sum + p.quads.length, 0) <= 160,
   );
 export type BookQuote = z.infer<typeof bookQuote>;
+export const bookLimits = {
+  searches: 5,
+  reads: 6,
+  results: 4,
+  snippet: 200,
+  excerpt: 3000,
+  pages: 10000,
+  pageChars: 64000,
+};
+export const bookActivity = z.object({
+  searches: z.array(z.string()),
+  reads: z.array(z.number()),
+  pages: z.array(z.number()),
+});
+export type BookActivity = z.infer<typeof bookActivity>;
 export const child = z
   .strictObject({
     question,
     anchor: anchor.optional(),
     suggestionRevisionId: id.optional(),
     bookQuote: bookQuote.optional(),
+    bookSearch: z.literal(true).optional(),
   })
   .refine(
-    (data) => [data.anchor, data.suggestionRevisionId, data.bookQuote].filter(Boolean).length <= 1,
+    (data) =>
+      [data.anchor, data.suggestionRevisionId, data.bookQuote, data.bookSearch].filter(Boolean)
+        .length <= 1,
   );
 const ref = z.object({ id, revisionId: id.nullable(), understanding: state });
 const manifest = z.object({
@@ -113,6 +131,7 @@ const manifest = z.object({
   priorRevisionId: id.nullable(),
   anchor: anchor.nullable(),
   bookQuoteNodeId: id.optional(),
+  bookSearchNodeId: id.optional(),
   language: z.string().nullable(),
   workspaceId: id.nullable(),
   truncated: z.array(id),
@@ -123,6 +142,7 @@ const node = z.object({
   sessionId: id,
   parentId: id.nullable(),
   parentAnchor: anchor.nullish(),
+  bookSearch: z.literal(true).optional(),
   bookQuote: bookQuote.optional(),
   suggestionRevisionId: id.optional(),
   position: z.int(),
@@ -156,6 +176,7 @@ export const run = z.object({
   reasoningEffort: reasoningEffort.nullish(),
   workspaceId: id.nullish(),
   contextManifest: manifest.optional(),
+  bookActivity: bookActivity.optional(),
   kind: z.enum(['explain', 'regenerate', 'synthesize', 'suggest']),
   suggestionTarget: id.optional(),
   suggestions: suggestions.optional(),

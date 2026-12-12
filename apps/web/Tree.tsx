@@ -143,6 +143,7 @@ export function Tree({
                 >
                   {s.book && !n.parentId ? <BookOpen size={17} /> : <Status node={n} />}
                   <span>
+                    {n.bookSearch && 'Book search · '}
                     {n.bookQuote && 'p. ' + (n.bookQuote.pages[0].index + 1) + ' · '}
                     {s.book && !n.parentId ? s.title : n.question}
                   </span>

@@ -125,6 +125,14 @@ export class Claude implements AgentProvider {
         JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false }),
         '--tools',
         root ? 'Read,Glob,Grep' : '',
+        ...(request.bookUrl
+          ? [
+              '--mcp-config',
+              JSON.stringify({ mcpServers: { dfs_book: { type: 'http', url: request.bookUrl } } }),
+              '--allowedTools',
+              'mcp__dfs_book__search_book,mcp__dfs_book__read_page',
+            ]
+          : []),
         ...(root ? ['--allowedTools', 'Read,Glob,Grep', '--add-dir', root] : []),
         '--output-format',
         'json',

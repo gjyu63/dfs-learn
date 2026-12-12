@@ -7,6 +7,8 @@ export interface GenerateRequest {
   reasoningEffort?: ReasoningEffort | null;
   timeoutMs: number;
   suggestionsOnly?: boolean;
+  bookUrl?: string;
+  bookPages?: number;
 }
 export type AgentEvent =
   | {
@@ -59,6 +61,21 @@ export class Mock implements AgentProvider {
       yield { type: 'failed', code: 'mock', message: 'Sample failure' };
       return;
     }
+    let sample = '';
+    if (_request.bookUrl && step !== 'skip-tools' && !signal.aborted) {
+      const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
+      const { StreamableHTTPClientTransport } =
+        await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
+      const client = new Client({ name: 'dfs-mock', version: '1' });
+      try {
+        await client.connect(new StreamableHTTPClientTransport(new URL(_request.bookUrl)));
+        const page = _request.bookPages!;
+        await client.callTool({ name: 'read_page', arguments: { page } });
+        sample = 'Sample answer from [p. ' + page + '](#page-' + page + ').';
+      } finally {
+        await client.close();
+      }
+    }
     const suggestions =
       this.count % 2
         ? [
@@ -78,8 +95,9 @@ export class Mock implements AgentProvider {
         type: 'completed',
         answer: {
           suggestions,
-          markdown:
-            step === 'html'
+          markdown: sample
+            ? sample
+            : step === 'html'
               ? '<script>alert(1)</script>\n\n![no](https://invalid.test/image) [link](javascript:alert(1))'
               : 'A **depth-first search** follows one branch as far as it can before returning to the last fork. Think of exploring a maze and leaving a bookmark at every junction.\n\n### How it works\n\n1. Visit the current node.\n2. Explore each child in order.\n3. Return to the parent when the branch ends.\n\n```js\nfunction explore(node) {\n  visit(node);\n  for (const child of node.children) explore(child);\n}\n```\n\nFor a tree with $n$ nodes, the traversal takes $O(n)$ time.',
           sources: _request.workspacePath

@@ -2,6 +2,19 @@
 
 For a first session, start with the [README](../README.md). Run the commands here from a built checkout unless indicated otherwise.
 
+## How book search works
+
+**Ask the book** uses the reader’s PDF engine to extract selectable text in batches on this computer. The session database keeps normalized text by PDF page number and resumes incomplete preparation when you reopen the form. Deleting a session removes its PDF and extracted text. Search supports up to 10,000 pages, 64,000 characters per page and 40 million normalized characters overall. These limits are independent of the 500 MB PDF upload limit. Images, scans without OCR and copying restrictions can prevent text extraction.
+
+Each submitted question in a search branch starts one provider CLI process. It can make several model requests and use account quota. A temporary local MCP server exposes two read-only tools scoped to this book.
+
+- `search_book` finds a literal phrase, ignoring case, from an optional starting page. Each of five searches can return up to four matching pages with one 200-character snippet each.
+- `read_page` returns up to 3,000 characters at a time. Continuing a long page counts toward the six reads.
+
+That allows up to 22,000 characters of newly retrieved book text per answer, in addition to the question, title and branch history. DFS Learn saves the search terms and page numbers with the answer. Page links are enabled only for pages that returned text. Check the passage yourself to confirm the claim. PDF page numbers count from the first page, including any front matter.
+
+To test with signed-in Codex and Claude accounts, run `DFS_BOOK_LIVE=1 npx playwright test book-real.spec.ts` on macOS or Linux. This uses a synthetic PDF and up to two launches per provider. Add `--grep codex` or `--grep claude` to run one provider.
+
 ## Install Codex alongside another version
 
 The double-click launchers look for a private copy of Codex CLI `0.157.x` before checking your PATH. These commands leave your global installation in place. Skip them if you already have a compatible version on PATH and are signed in.

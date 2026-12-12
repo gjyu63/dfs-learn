@@ -168,6 +168,16 @@ export class Codex implements AgentProvider {
       writeFileSync(schema, outputSchema(request.suggestionsOnly));
       const args = [
         ...flags,
+        ...(request.bookUrl
+          ? [
+              '--disable',
+              'shell_tool',
+              '--disable',
+              'unified_exec',
+              '-c',
+              'mcp_servers={dfs_book={url=' + JSON.stringify(request.bookUrl) + ',required=true}}',
+            ]
+          : []),
         '--output-schema',
         schema,
         '--output-last-message',

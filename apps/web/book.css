@@ -166,3 +166,36 @@
     font-size: 12px;
   }
 }
+.bookEvidence {
+  margin: 14px 0;
+  padding: 12px;
+  background: #f4f6fc;
+  color: var(--body);
+  border-radius: 9px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.bookEvidence summary {
+  display: list-item;
+  min-height: 0;
+  padding: 0;
+  cursor: pointer;
+  font-weight: 500;
+}
+.bookCitation {
+  display: inline;
+  min-height: 0;
+  padding: 0 4px;
+  color: var(--accent);
+  font: inherit;
+  white-space: nowrap;
+  background: #eef3ff;
+}
+@media (max-width: 650px) {
+  .bookStrip:has(button) > span {
+    display: none;
+  }
+  .bookStrip > .row {
+    width: 100%;
+  }
+}

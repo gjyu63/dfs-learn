@@ -89,7 +89,12 @@ else if (args.includes('--help') && args.includes('--')) {
   const prompt = input.slice(split + 2);
   assert(prompt && !args.includes(prompt));
   const project = args.includes('--additional-mcp-config');
-  if (project) {
+  const book =
+    project && JSON.parse(args[args.indexOf('--additional-mcp-config') + 1]).mcpServers.dfs_book;
+  if (book) {
+    assert.deepEqual(book.tools, ['search_book', 'read_page']);
+    assert(args.includes('--available-tools=dfs_book-search_book,dfs_book-read_page'));
+  } else if (project) {
     assert(!args.includes('-C') && !process.env.COPILOT_HOME);
     const config = JSON.parse(args[args.indexOf('--additional-mcp-config') + 1]);
     assert.deepEqual(config.mcpServers.dfs_workspace.tools, ['read', 'list']);
@@ -109,6 +114,7 @@ else if (args.includes('--help') && args.includes('--')) {
       data.markdown =
         'An unbroken JSON string can contain a long paragraph. '.repeat(5) +
         '\n\nSecond paragraph.';
+    if (book) data.markdown = await (await import('./book-tools.mjs')).consult(book.url, prompt);
     data.sources = [];
   }
   if (prompt === 'error') {

@@ -72,6 +72,9 @@ if (mode === 'hang') {
   const selected = args.includes('--model') ? ' ' + args[args.indexOf('--model') + 1] : '';
   const effort = args.find((a) => a.startsWith('model_reasoning_effort='));
   const setting = effort ? ' ' + JSON.parse(effort.split('=')[1]) : '';
+  const url = args.find((a) => a.startsWith('mcp_servers={dfs_book='))?.match(/url="([^"]+)"/)?.[1];
+  if (url && (!args.includes('shell_tool') || !args.includes('unified_exec'))) process.exit(3);
+  const book = url && (await (await import('./book-tools.mjs')).consult(url, prompt));
   if (mode !== 'missing')
     writeFileSync(
       args[args.indexOf('--output-last-message') + 1],
@@ -82,7 +85,9 @@ if (mode === 'hang') {
           : JSON.stringify({
               suggestions,
               markdown:
-                mode === 'oversized' ? 'x'.repeat(210000) : 'Fixture answer' + selected + setting,
+                mode === 'oversized'
+                  ? 'x'.repeat(210000)
+                  : book || 'Fixture answer' + selected + setting,
               sources: [],
             }),
     );

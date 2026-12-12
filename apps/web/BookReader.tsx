@@ -1,12 +1,13 @@
 import { PDFViewer, type Viewer, type ViewerConfig } from '@embedpdf/viewer-react';
 import { useState, useEffect, useEffectEvent, type ReactNode } from 'react';
-import { ArrowUp, BookOpen, GitFork, Maximize2, Minimize2, X } from 'lucide-react';
+import { ArrowUp, BookOpen, Search, GitFork, Maximize2, Minimize2, X } from 'lucide-react';
 import {
   bookQuote,
   type BookQuote,
   type Question,
   type Session,
 } from '../../packages/contracts/index.ts';
+import { BookSearch } from './BookSearch.tsx';
 import { Tree } from './Tree.tsx';
 import './book.css';
 
@@ -143,7 +144,8 @@ function useHighlights(
 type Props = {
   session: Session;
   branch?: Question;
-  children: ReactNode;
+  children: (goPage: (page: number) => void) => ReactNode;
+  searchBook: (question: string) => Promise<boolean | undefined>;
   busy: boolean;
   available: boolean;
   provider: string;
@@ -161,20 +163,37 @@ export default function BookReader({
   select,
   undo,
   submit,
+  searchBook,
 }: Props) {
   const [viewer, ready] = useState<Viewer>();
-  const [draft, setDraft] = useState<BookQuote>();
+  const [draft, setDraft] = useState<BookQuote | 'search'>();
   const [question, type] = useState('');
   const [expanded, expand] = useState(false);
   const [tree, showTree] = useState(false);
   const [notice, notify] = useState('');
-  const quote = draft || branch?.bookQuote;
+  const search = draft === 'search' || (!draft && branch?.bookSearch);
+  const quote = draft === 'search' ? undefined : draft || branch?.bookQuote;
+  const [destination, setDestination] = useState<number>();
+  const [positionReady, setPositionReady] = useState(false);
+  function goPage(page: number) {
+    expand(false);
+    if (matchMedia('(max-width:810px)').matches) showBook(true);
+    setDestination(page);
+  }
+  useEffect(() => {
+    if (!viewer || !positionReady || !destination) return;
+    const frame = requestAnimationFrame(() => {
+      viewer.get('stage').goToPage(destination - 1, { behavior: 'instant' });
+      setDestination(undefined);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [viewer, positionReady, destination]);
   const [peek, showBook] = useState(false);
-  const panel = (!!quote || tree) && !peek;
+  const panel = (!!quote || search || tree) && !peek;
   const full = expanded && panel;
   useHighlights(viewer, session, navigate, notify);
-  const count = session.nodes.filter((n) => n.bookQuote && !n.deletedAt).length;
-  function ask(passage: BookQuote) {
+  const count = session.nodes.filter((n) => (n.bookQuote || n.bookSearch) && !n.deletedAt).length;
+  function ask(passage: BookQuote | 'search') {
     showBook(false);
     notify('');
     type('');
@@ -242,6 +261,7 @@ export default function BookReader({
         if (!position) return;
         if (!restored) {
           restored = true;
+          setPositionReady(true);
           if (initial)
             viewer
               .get('stage')
@@ -275,15 +295,21 @@ export default function BookReader({
             <button onClick={() => showBook(false)}>Back to question</button>
           ) : (
             !panel && (
-              <button
-                onClick={() => {
-                  showTree(true);
-                  expand(false);
-                }}
-              >
-                <GitFork />
-                Question tree · {count}
-              </button>
+              <div className="row">
+                <button onClick={() => ask('search')}>
+                  <Search />
+                  Ask the book
+                </button>
+                <button
+                  onClick={() => {
+                    showTree(true);
+                    expand(false);
+                  }}
+                >
+                  <GitFork />
+                  Question tree · {count}
+                </button>
+              </div>
             )
           )}
         </div>
@@ -323,9 +349,9 @@ export default function BookReader({
       {panel && (
         <div className="bookPanel">
           <div className="panelTools row">
-            <button onClick={() => showTree(!tree)} disabled={tree && !quote}>
+            <button onClick={() => showTree(!tree)} disabled={tree && !quote && !search}>
               <GitFork />
-              {tree && quote ? 'Back to question' : 'Question tree'}
+              {tree && (quote || search) ? 'Back to question' : 'Question tree'}
             </button>
             <div>
               <button
@@ -351,6 +377,23 @@ export default function BookReader({
           </div>
           {tree ? (
             <Tree s={session} select={navigate} undo={undo} />
+          ) : draft === 'search' ? (
+            <BookSearch
+              viewer={viewer}
+              id={session.id}
+              provider={provider}
+              disabled={!available || busy}
+              question={question}
+              type={type}
+              submit={async (q) => {
+                if (await searchBook(q)) {
+                  setDraft(undefined);
+                  type('');
+                }
+              }}
+            />
+          ) : search ? (
+            children(goPage)
           ) : (
             quote && (
               <>
@@ -420,7 +463,7 @@ export default function BookReader({
                     </div>
                   </form>
                 ) : (
-                  children
+                  children(goPage)
                 )}
               </>
             )
