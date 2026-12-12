@@ -46,3 +46,32 @@ test('the prompt limit includes Claude workspace instructions before clipping', 
   assert.deepEqual(manifest.truncated, [s.rootNodeId]);
   assert.throws(() => build(s, child, 3200, extra.repeat(5)), /budget/);
 });
+
+test('PDF branches carry their page and quotation without other book discussions or geometry', () => {
+  const s = createSession({ question: 'A book.pdf', providerId: 'mock' });
+  s.book = { name: s.title };
+  s.title = 'Renamed title';
+  function passage(text: string, index: number) {
+    const node = append(s, s.rootNodeId, 'Explain this passage');
+    const p = { x: 12, y: 18 };
+    node.bookQuote = {
+      text,
+      pages: [{ index, quads: [{ upperLeft: p, lowerLeft: p, upperRight: p, lowerRight: p }] }],
+    };
+    return node;
+  }
+  const first = passage('unrelated sensitive quote', 0);
+  const answer = enqueue(s, first.id);
+  answer.state = 'running';
+  finish(s, answer, { markdown: 'unrelated sensitive answer', sources: [] });
+  first.understanding = 'resolved';
+  const second = passage('a stack remembers', 8);
+  for (const n of [second, append(s, second.id, 'Why?')]) {
+    const { prompt, manifest } = build(s, enqueue(s, n.id));
+    assert.match(prompt, /"pages":\[9\],"quotation":"a stack remembers"/);
+    assert.match(prompt, /Renamed title/);
+    assert.doesNotMatch(prompt, /A book.pdf|unrelated sensitive|upperLeft|quads/);
+    assert.equal(manifest.bookQuoteNodeId, second.id);
+    assert.deepEqual(manifest.children, []);
+  }
+});

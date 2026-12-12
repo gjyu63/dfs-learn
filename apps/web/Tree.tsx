@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Box,
   CheckCircle2,
   CircleDashed,
@@ -68,13 +69,14 @@ export function Tree({
           <strong>Question tree</strong>
           <button onClick={() => select(s.rootNodeId)}>
             <CornerLeftUp />
-            Root
+            {s.book ? 'Book' : 'Root'}
           </button>
         </div>
         <div className="counts">
           {(['unresolved', 'resolved', 'blackbox'] as const).map((k) => (
             <span key={k}>
-              <b>{nodes.filter((n) => n.understanding === k).length}</b> {k}
+              <b>{nodes.filter((n) => (!s.book || n.parentId) && n.understanding === k).length}</b>{' '}
+              {k}
             </span>
           ))}
         </div>
@@ -135,12 +137,15 @@ export function Tree({
               >
                 <button
                   className="node"
-                  title={n.question}
+                  title={s.book && !n.parentId ? s.title : n.question}
                   aria-current={n.id === s.activeNodeId ? 'true' : undefined}
                   onClick={() => select(n.id)}
                 >
-                  <Status node={n} />
-                  <span>{n.question}</span>
+                  {s.book && !n.parentId ? <BookOpen size={17} /> : <Status node={n} />}
+                  <span>
+                    {n.bookQuote && 'p. ' + (n.bookQuote.pages[0].index + 1) + ' · '}
+                    {s.book && !n.parentId ? s.title : n.question}
+                  </span>
                 </button>
                 {hasKids && (
                   <button

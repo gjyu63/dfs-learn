@@ -174,6 +174,7 @@ function App({
       if (next) localStorage.setItem('session', next.id);
       else localStorage.removeItem('session');
       setSessions(await api('sessions'));
+      return true;
     } catch (e) {
       warn((e as Error).message);
     } finally {
@@ -231,6 +232,28 @@ function App({
       return;
     change(branch + '/understanding', { understanding, back }, 'PATCH');
   }
+  const renderStudy = (study: React.ReactNode) =>
+    s?.book ? (
+      <React.Suspense fallback={<p className="bookLoading">Opening reader…</p>}>
+        <BookReader
+          key={s.id}
+          session={s}
+          branch={path[1]}
+          busy={busy}
+          provider={providerName(s.providerId)}
+          select={select}
+          available={provider.available}
+          undo={(id) => change('deletions/' + id + '/restore', {})}
+          submit={(question, bookQuote) =>
+            change('nodes/' + s.rootNodeId + '/children', { question, bookQuote })
+          }
+        >
+          {n?.parentId ? study : null}
+        </BookReader>
+      </React.Suspense>
+    ) : (
+      study
+    );
   return (
     <>
       <datalist id="folders">
@@ -517,287 +540,294 @@ function App({
             </small>
           </div>
         </main>
-      ) : s.book ? (
-        <React.Suspense fallback={<p className="bookLoading">Opening reader…</p>}>
-          <BookReader key={s.id} session={s} />
-        </React.Suspense>
       ) : (
-        <main className="workspace" inert={busy}>
-          <Tree
-            key={s.id}
-            s={s}
-            select={select}
-            undo={(id) => change('deletions/' + id + '/restore', {})}
-          />
-          <section>
-            {workspace && (
-              <div className="directory" title={workspace}>
-                <FolderOpen size={14} /> {workspace}
-              </div>
+        renderStudy(
+          <div className="workspace" role={s.book ? undefined : 'main'} inert={busy}>
+            {!s.book && (
+              <Tree
+                key={s.id}
+                s={s}
+                select={select}
+                undo={(id) => change('deletions/' + id + '/restore', {})}
+              />
             )}
-            <nav>
-              {path.map((x, i) => (
-                <React.Fragment key={x.id}>
-                  {i > 0 && <ChevronRight />}
-                  <button title={x.question} onClick={() => select(x.id)}>
-                    {i ? x.question : 'Root'}
-                  </button>
-                </React.Fragment>
-              ))}
-            </nav>
-            <div className="reader" key={n.id}>
-              <div className="article">
-                <div className="row">
-                  <span className={'badge ' + n.understanding}>
-                    <Status node={n} />
-                    {n.understanding}
-                  </span>
-                  {n.parentId && (
+            <section>
+              {workspace && (
+                <div className="directory" title={workspace}>
+                  <FolderOpen size={14} /> {workspace}
+                </div>
+              )}
+              <nav>
+                {path.map((x, i) => (
+                  <React.Fragment key={x.id}>
+                    {i > 0 && <ChevronRight />}
                     <button
-                      title="Delete branch"
+                      title={s.book && !i ? s.title : x.question}
+                      onClick={() => select(x.id)}
+                    >
+                      {i ? x.question : s.book ? 'Book' : 'Root'}
+                    </button>
+                  </React.Fragment>
+                ))}
+              </nav>
+              <div className="reader" key={n.id}>
+                <div className="article">
+                  <div className="row">
+                    <span className={'badge ' + n.understanding}>
+                      <Status node={n} />
+                      {n.understanding}
+                    </span>
+                    {n.parentId && (
+                      <button
+                        title="Delete branch"
+                        onClick={() =>
+                          confirm('Delete this question and its descendants? You can undo this.') &&
+                          change(branch, {}, 'DELETE')
+                        }
+                      >
+                        <Trash2 />
+                      </button>
+                    )}
+                  </div>
+                  <h1>{n.question}</h1>
+                  {latest && (
+                    <div className="run row">
+                      <span role="status">
+                        {generating ? progress || latest.message : latest.message}
+                      </span>
+                      {generating ? (
+                        <button onClick={() => change('runs/' + latest.id + '/cancel', {})}>
+                          Cancel
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() =>
+                            change(branch + '/runs', {
+                              kind: retryAnswer ? latest.kind : 'regenerate',
+                            })
+                          }
+                        >
+                          {retryAnswer ? 'Retry' : 'Regenerate'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {answer && (
+                    <div className="revision row">
+                      <select
+                        aria-label="Answer revision"
+                        value={answer.id}
+                        onChange={(e) => choose(e.target.value)}
+                      >
+                        {history.map((a, i) => (
+                          <option key={a.id} value={a.id}>
+                            Revision {i + 1}
+                            {i === history.length - 1 ? ' · latest' : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        disabled={generating}
+                        onClick={() => change(branch + '/runs', { kind: 'synthesize' })}
+                      >
+                        Synthesize
+                      </button>
+                    </div>
+                  )}
+                  {origin && (
+                    <div className="quote">
+                      “{origin.selectedText}”{' '}
+                      {origin.answerRevisionId !== answer?.id && (
+                        <button onClick={() => choose(origin.answerRevisionId)}>
+                          View original answer
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <article ref={ref}>
+                    <Markdown
+                      remarkPlugins={[gfm, math]}
+                      rehypePlugins={[katex, highlight]}
+                      skipHtml
+                      components={{
+                        img: () => null,
+                        a: ({ href, children }) =>
+                          href && /^https?:\/\//.test(href) ? (
+                            <a href={href} target="_blank" rel="noopener noreferrer">
+                              {children}
+                            </a>
+                          ) : (
+                            <>{children}</>
+                          ),
+                      }}
+                    >
+                      {answer?.markdown}
+                    </Markdown>
+                  </article>
+                  {answer && (
+                    <Sources
+                      key={answer.id}
+                      answer={answer}
+                      ask={(text) => change(branch + '/children', { question: text })}
+                    />
+                  )}
+                  {answer && (
+                    <div className="suggestions" role="group" aria-label="Suggested questions">
+                      {questions ? (
+                        <>
+                          <h3>Explore next</h3>
+                          {questions.map((question) => {
+                            const child = s.nodes.find(
+                              (x) =>
+                                x.suggestionRevisionId === answer.id && x.question === question,
+                            );
+                            return (
+                              <button
+                                key={question}
+                                title={
+                                  child?.deletedAt
+                                    ? 'Restore this branch'
+                                    : child
+                                      ? 'Return to this branch'
+                                      : 'Ask as a follow-up'
+                                }
+                                disabled={busy || generating}
+                                onClick={() => {
+                                  if (child?.deletionGroupId)
+                                    return change(
+                                      'deletions/' + child.deletionGroupId + '/restore',
+                                      {},
+                                    );
+                                  if (child) return select(child.id);
+                                  return change(branch + '/children', {
+                                    question,
+                                    suggestionRevisionId: answer.id,
+                                  });
+                                }}
+                              >
+                                {child?.deletedAt ? (
+                                  <Undo2 />
+                                ) : child ? (
+                                  <CornerDownRight />
+                                ) : (
+                                  <ArrowUpRight />
+                                )}
+                                {question}
+                                {child && <small>{child.deletedAt ? 'Restore' : 'Open'}</small>}
+                              </button>
+                            );
+                          })}
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            disabled={busy || generating}
+                            onClick={() =>
+                              change(branch + '/runs', { kind: 'suggest', revisionId: answer.id })
+                            }
+                          >
+                            {generating && latest?.suggestionTarget === answer.id
+                              ? 'Finding questions…'
+                              : 'Suggest three follow-ups'}
+                          </button>
+                          <small>
+                            {s.providerId === 'mock'
+                              ? 'Keeps this answer unchanged.'
+                              : 'Runs ' +
+                                providerName(s.providerId) +
+                                ' once and keeps this answer unchanged.'}
+                          </small>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="bottom">
+                {attached && (
+                  <button className="askAbout" onClick={() => attach(null)}>
+                    Remove passage · {attached.selectedText.slice(0, 46)}
+                  </button>
+                )}
+                {selection && (
+                  <div className="row">
+                    <button
+                      className="askAbout"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        attach(selection);
+                        getSelection()?.removeAllRanges();
+                        document.querySelector<HTMLInputElement>('.follow input')?.focus();
+                      }}
+                    >
+                      Attach passage
+                    </button>
+                    <button
+                      className="askAbout"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() =>
-                        confirm('Delete this question and its descendants? You can undo this.') &&
-                        change(branch, {}, 'DELETE')
+                        change(branch + '/children', {
+                          question:
+                            'Explain this passage in more depth: “' + selection.selectedText + '”',
+                          anchor: selection,
+                        })
                       }
                     >
-                      <Trash2 />
+                      Ask about this
+                    </button>
+                  </div>
+                )}
+                <div className="actions">
+                  {n.parentId && (
+                    <button className="link" onClick={() => select(n.parentId!)}>
+                      <ArrowUpLeft />
+                      Parent
+                    </button>
+                  )}
+                  {n.understanding === 'unresolved' ? (
+                    <>
+                      <button onClick={() => mark('blackbox', !!n.parentId)}>
+                        <Box />
+                        Blackbox{n.parentId ? ' & return' : ''}
+                      </button>
+                      <button className="success" onClick={() => mark('resolved', !!n.parentId)}>
+                        <Check />
+                        Resolve{n.parentId ? ' & return' : ''}
+                      </button>
+                    </>
+                  ) : (
+                    <button onClick={() => mark('unresolved')}>
+                      <Undo2 />
+                      Reopen
                     </button>
                   )}
                 </div>
-                <h1>{n.question}</h1>
-                {latest && (
-                  <div className="run row">
-                    <span role="status">
-                      {generating ? progress || latest.message : latest.message}
-                    </span>
-                    {generating ? (
-                      <button onClick={() => change('runs/' + latest.id + '/cancel', {})}>
-                        Cancel
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() =>
-                          change(branch + '/runs', {
-                            kind: retryAnswer ? latest.kind : 'regenerate',
-                          })
-                        }
-                      >
-                        {retryAnswer ? 'Retry' : 'Regenerate'}
-                      </button>
-                    )}
-                  </div>
-                )}
-                {answer && (
-                  <div className="revision row">
-                    <select
-                      aria-label="Answer revision"
-                      value={answer.id}
-                      onChange={(e) => choose(e.target.value)}
-                    >
-                      {history.map((a, i) => (
-                        <option key={a.id} value={a.id}>
-                          Revision {i + 1}
-                          {i === history.length - 1 ? ' · latest' : ''}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      disabled={generating}
-                      onClick={() => change(branch + '/runs', { kind: 'synthesize' })}
-                    >
-                      Synthesize
-                    </button>
-                  </div>
-                )}
-                {origin && (
-                  <div className="quote">
-                    “{origin.selectedText}”{' '}
-                    {origin.answerRevisionId !== answer?.id && (
-                      <button onClick={() => choose(origin.answerRevisionId)}>
-                        View original answer
-                      </button>
-                    )}
-                  </div>
-                )}
-                <article ref={ref}>
-                  <Markdown
-                    remarkPlugins={[gfm, math]}
-                    rehypePlugins={[katex, highlight]}
-                    skipHtml
-                    components={{
-                      img: () => null,
-                      a: ({ href, children }) =>
-                        href && /^https?:\/\//.test(href) ? (
-                          <a href={href} target="_blank" rel="noopener noreferrer">
-                            {children}
-                          </a>
-                        ) : (
-                          <>{children}</>
-                        ),
-                    }}
-                  >
-                    {answer?.markdown}
-                  </Markdown>
-                </article>
-                {answer && (
-                  <Sources
-                    key={answer.id}
-                    answer={answer}
-                    ask={(text) => change(branch + '/children', { question: text })}
+                <form
+                  className="follow"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    change(branch + '/children', {
+                      question: follow,
+                      anchor: attached || undefined,
+                    });
+                  }}
+                >
+                  <input
+                    aria-label="Follow-up question"
+                    maxLength={5000}
+                    placeholder="Ask a follow-up question…"
+                    value={follow}
+                    onChange={(e) => draft(e.target.value)}
                   />
-                )}
-                {answer && (
-                  <div className="suggestions" role="group" aria-label="Suggested questions">
-                    {questions ? (
-                      <>
-                        <h3>Explore next</h3>
-                        {questions.map((question) => {
-                          const child = s.nodes.find(
-                            (x) => x.suggestionRevisionId === answer.id && x.question === question,
-                          );
-                          return (
-                            <button
-                              key={question}
-                              title={
-                                child?.deletedAt
-                                  ? 'Restore this branch'
-                                  : child
-                                    ? 'Return to this branch'
-                                    : 'Ask as a follow-up'
-                              }
-                              disabled={busy || generating}
-                              onClick={() => {
-                                if (child?.deletionGroupId)
-                                  return change(
-                                    'deletions/' + child.deletionGroupId + '/restore',
-                                    {},
-                                  );
-                                if (child) return select(child.id);
-                                return change(branch + '/children', {
-                                  question,
-                                  suggestionRevisionId: answer.id,
-                                });
-                              }}
-                            >
-                              {child?.deletedAt ? (
-                                <Undo2 />
-                              ) : child ? (
-                                <CornerDownRight />
-                              ) : (
-                                <ArrowUpRight />
-                              )}
-                              {question}
-                              {child && <small>{child.deletedAt ? 'Restore' : 'Open'}</small>}
-                            </button>
-                          );
-                        })}
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          disabled={busy || generating}
-                          onClick={() =>
-                            change(branch + '/runs', { kind: 'suggest', revisionId: answer.id })
-                          }
-                        >
-                          {generating && latest?.suggestionTarget === answer.id
-                            ? 'Finding questions…'
-                            : 'Suggest three follow-ups'}
-                        </button>
-                        <small>
-                          {s.providerId === 'mock'
-                            ? 'Keeps this answer unchanged.'
-                            : 'Runs ' +
-                              providerName(s.providerId) +
-                              ' once and keeps this answer unchanged.'}
-                        </small>
-                      </>
-                    )}
-                  </div>
-                )}
+                  <button className="primary" disabled={busy || !follow.trim()}>
+                    <ArrowUp />
+                    Add child
+                  </button>
+                </form>
               </div>
-            </div>
-            <div className="bottom">
-              {attached && (
-                <button className="askAbout" onClick={() => attach(null)}>
-                  Remove passage · {attached.selectedText.slice(0, 46)}
-                </button>
-              )}
-              {selection && (
-                <div className="row">
-                  <button
-                    className="askAbout"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      attach(selection);
-                      getSelection()?.removeAllRanges();
-                      document.querySelector<HTMLInputElement>('.follow input')?.focus();
-                    }}
-                  >
-                    Attach passage
-                  </button>
-                  <button
-                    className="askAbout"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() =>
-                      change(branch + '/children', {
-                        question:
-                          'Explain this passage in more depth: “' + selection.selectedText + '”',
-                        anchor: selection,
-                      })
-                    }
-                  >
-                    Ask about this
-                  </button>
-                </div>
-              )}
-              <div className="actions">
-                {n.parentId && (
-                  <button className="link" onClick={() => select(n.parentId!)}>
-                    <ArrowUpLeft />
-                    Parent
-                  </button>
-                )}
-                {n.understanding === 'unresolved' ? (
-                  <>
-                    <button onClick={() => mark('blackbox', !!n.parentId)}>
-                      <Box />
-                      Blackbox{n.parentId ? ' & return' : ''}
-                    </button>
-                    <button className="success" onClick={() => mark('resolved', !!n.parentId)}>
-                      <Check />
-                      Resolve{n.parentId ? ' & return' : ''}
-                    </button>
-                  </>
-                ) : (
-                  <button onClick={() => mark('unresolved')}>
-                    <Undo2 />
-                    Reopen
-                  </button>
-                )}
-              </div>
-              <form
-                className="follow"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  change(branch + '/children', { question: follow, anchor: attached || undefined });
-                }}
-              >
-                <input
-                  aria-label="Follow-up question"
-                  maxLength={5000}
-                  placeholder="Ask a follow-up question…"
-                  value={follow}
-                  onChange={(e) => draft(e.target.value)}
-                />
-                <button className="primary" disabled={busy || !follow.trim()}>
-                  <ArrowUp />
-                  Add child
-                </button>
-              </form>
-            </div>
-          </section>
-        </main>
+            </section>
+          </div>,
+        )
       )}
     </>
   );

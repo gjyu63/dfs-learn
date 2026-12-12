@@ -1,9 +1,168 @@
 .bookReader {
   flex: 1;
+  display: flex;
+  min-width: 0;
   min-height: 0;
   position: relative;
 }
+.bookStage,
+.bookPanel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.bookStage {
+  position: relative;
+}
+.bookStrip,
+.panelTools {
+  padding: 4px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--body);
+}
+.bookStrip span,
+.panelTools > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.bookStrip button,
+.panelTools button,
+.bookSource button {
+  padding: 6px 8px;
+  min-height: 34px;
+  font-size: 13px;
+}
+.bookStrip button {
+  color: var(--accent);
+}
 .bookReader [role='alert'] {
   position: absolute;
+  top: 44px;
   z-index: 2;
+}
+.bookPanel {
+  border-left: 1px solid var(--line);
+  background: white;
+  flex: 0 0 clamp(405px, 38%, 640px);
+  overflow: auto;
+}
+.bookReader.expanded .bookStage {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.bookReader.expanded .bookPanel {
+  flex: 1;
+}
+.bookPanel .workspace {
+  grid-template-columns: 100%;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 310px;
+}
+.bookPanel aside {
+  flex: 1;
+  min-height: 280px;
+  border: 0;
+}
+.bookSource,
+.bookAsk {
+  padding: 10px 22px 16px;
+  max-width: 800px;
+  width: 100%;
+  margin: 0 auto;
+}
+.bookSource {
+  border-bottom: 1px solid var(--line);
+  background: #fbfcff;
+}
+.bookSource button {
+  padding-left: 0;
+}
+.bookSource blockquote {
+  margin: 2px 0 0;
+  border-left: 3px solid #e6bc41;
+  padding: 0 0 0 13px;
+  color: var(--body);
+  max-height: min(15vh, 136px);
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bookAsk {
+  padding-top: 24px;
+  display: grid;
+  gap: 14px;
+}
+.bookAsk label {
+  font-weight: 500;
+}
+.bookAsk textarea {
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 400;
+  min-height: 105px;
+}
+.bookAsk .explainQuote {
+  font-size: 13px;
+  min-height: 32px;
+  justify-self: start;
+  background: #f0f4ff;
+  color: var(--accent-hover);
+  border-radius: 18px;
+}
+.bookPanel .article {
+  padding: 16px 22px 32px;
+}
+.bookPanel .article h1 {
+  font-size: 24px;
+}
+.bookPanel nav {
+  padding: 4px 12px;
+}
+.bookPanel .bottom {
+  padding: 10px 12px 12px;
+}
+.bookPanel .actions {
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.bookPanel .actions button {
+  min-width: 0;
+  font-size: 12px;
+  min-height: 32px;
+  padding: 6px;
+}
+.bookPanel .follow {
+  gap: 6px;
+}
+.bookPanel .follow input {
+  height: 42px;
+}
+@media (max-width: 810px) {
+  .bookReader.withPanel .bookStage {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .bookReader.withPanel .bookPanel {
+    flex: 1;
+    border: 0;
+  }
+  .bookPanel .panelTools button[title='Expand exploration'],
+  .bookPanel .panelTools button[title='Split view'] {
+    display: none;
+  }
+  .bookStrip {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  .bookStrip button {
+    font-size: 12px;
+  }
 }

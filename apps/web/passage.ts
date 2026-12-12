@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Question, Revision } from '../../packages/contracts/index.ts';
 type Anchor = NonNullable<Question['parentAnchor']>;
 export function usePassage(revision?: Revision, origin?: Anchor | null) {
-  const ref = useRef<HTMLElement>(null);
+  // The reader swaps the article for the tree without changing answer revisions.
+  const [el, ref] = useState<HTMLElement | null>(null);
   const [selection, setSelection] = useState<Anchor>();
   useEffect(() => {
-    const el = ref.current;
     setSelection(undefined);
     if (!el || !revision) return;
     function changed() {
@@ -36,9 +36,8 @@ export function usePassage(revision?: Revision, origin?: Anchor | null) {
     }
     document.addEventListener('selectionchange', changed);
     return () => document.removeEventListener('selectionchange', changed);
-  }, [revision?.id]);
+  }, [el, revision?.id]);
   useEffect(() => {
-    const el = ref.current;
     if (!el || !origin || !revision || revision.id !== origin.answerRevisionId || !CSS.highlights)
       return;
     const { selectedText, startOffset, endOffset } = origin;
@@ -66,6 +65,6 @@ export function usePassage(revision?: Revision, origin?: Anchor | null) {
     return () => {
       CSS.highlights.delete('passage');
     };
-  }, [revision?.id, origin]);
+  }, [el, revision?.id, origin]);
   return { ref, selection };
 }

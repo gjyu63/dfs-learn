@@ -106,10 +106,12 @@ export function api(store: Store, manager: Manager) {
     res.json(
       manager.submit(req.get('Idempotency-Key'), req.path, req.body, () => {
         const s = store.get(store.lookup(req.params.id));
-        if (s.book && req.params.id === s.rootNodeId)
-          throw new Problem('Select a passage in the book first.');
         const data = c.child.parse(req.body);
+        const fromBook = !!s.book && req.params.id === s.rootNodeId;
+        if (fromBook !== !!data.bookQuote)
+          throw new Problem('Start a book branch from a selected passage.');
         const n = append(s, req.params.id, data.question);
+        if (data.bookQuote) n.bookQuote = data.bookQuote;
         if (data.suggestionRevisionId) {
           const answer = s.revisions.find(
             (a) => a.nodeId === n.parentId && a.id === data.suggestionRevisionId,

@@ -68,9 +68,42 @@ const anchor = z.strictObject({
   startOffset: z.int().nonnegative().nullable(),
   endOffset: z.int().nonnegative().nullable(),
 });
+const point = z.strictObject({ x: z.number(), y: z.number() });
+const quad = z.strictObject({
+  upperLeft: point,
+  upperRight: point,
+  lowerLeft: point,
+  lowerRight: point,
+});
+export const bookQuote = z
+  .strictObject({
+    text: z.string().trim().min(1).max(4000),
+    pages: z
+      .array(
+        z.strictObject({
+          index: z.int().nonnegative(),
+          quads: z.array(quad).min(1).max(160),
+        }),
+      )
+      .min(1)
+      .max(12),
+  })
+  .refine(
+    ({ pages }) =>
+      pages.every((p, i) => !i || pages[i - 1].index < p.index) &&
+      pages.reduce((sum, p) => sum + p.quads.length, 0) <= 160,
+  );
+export type BookQuote = z.infer<typeof bookQuote>;
 export const child = z
-  .strictObject({ question, anchor: anchor.optional(), suggestionRevisionId: id.optional() })
-  .refine((data) => !(data.anchor && data.suggestionRevisionId));
+  .strictObject({
+    question,
+    anchor: anchor.optional(),
+    suggestionRevisionId: id.optional(),
+    bookQuote: bookQuote.optional(),
+  })
+  .refine(
+    (data) => [data.anchor, data.suggestionRevisionId, data.bookQuote].filter(Boolean).length <= 1,
+  );
 const ref = z.object({ id, revisionId: id.nullable(), understanding: state });
 const manifest = z.object({
   version: z.string(),
@@ -79,6 +112,7 @@ const manifest = z.object({
   children: z.array(ref),
   priorRevisionId: id.nullable(),
   anchor: anchor.nullable(),
+  bookQuoteNodeId: id.optional(),
   language: z.string().nullable(),
   workspaceId: id.nullable(),
   truncated: z.array(id),
@@ -89,6 +123,7 @@ const node = z.object({
   sessionId: id,
   parentId: id.nullable(),
   parentAnchor: anchor.nullish(),
+  bookQuote: bookQuote.optional(),
   suggestionRevisionId: id.optional(),
   position: z.int(),
   question,
