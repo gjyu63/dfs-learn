@@ -5,11 +5,10 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { parseArgs } from 'node:util';
+import { hostSession } from './hosts.mjs';
 
-const [command, ...args] = process.argv.slice(2);
-const current = process.env.CODEX_THREAD_ID;
 const home = process.env.DFS_SKILL_HOME || join(homedir(), '.dfs-learn', 'threads');
-const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -29,11 +28,7 @@ function input() {
   return data;
 }
 
-function target({ path, thread, question, status }) {
-  return { path, thread, question, status, url: 'codex://threads/' + thread };
-}
-
-function render(rows) {
+function render(rows, { current, target }) {
   const symbols = { open: '○', resolved: '✓', blackbox: '◐' };
   return rows
     .map((node) => {
@@ -42,7 +37,11 @@ function render(rows) {
         .replace(/\s+/g, ' ')
         .slice(0, 120)
         .replace(/[\\`*_{}[\]()<>!~|&$]/g, '\\$&');
-      const link = `[${node.path} ${title}](${target(node).url})`;
+      const dest = target(node);
+      const label = `${node.path} ${title}`;
+      const link = dest.url
+        ? `[${label}](${dest.url})`
+        : label + ' · `' + (dest.marker ?? dest.desktopResume ?? dest.resume) + '`';
       return (
         '  '.repeat(depth) +
         '- ' +
@@ -55,7 +54,8 @@ function render(rows) {
     .join('\n');
 }
 
-function run(db) {
+function run(db, agent, [command, ...args]) {
+  const { current, target } = agent;
   db.exec(`
     CREATE TABLE IF NOT EXISTS nodes (
       thread TEXT UNIQUE, root TEXT NOT NULL, parent TEXT REFERENCES nodes(thread),
@@ -70,10 +70,14 @@ function run(db) {
   // The new chat can start before create_thread returns to its parent.
   // Both sides may finish the same handoff, but it can bind only once.
   if (command === 'join' || command === 'link') {
-    const [ticket, thread] = command === 'join' ? [args[0], current] : args;
-    check(args.length === (command === 'join' ? 1 : 2) && uuid.test(thread), 'Invalid handoff');
+    check(args.length === (command === 'join' ? 1 : 2), 'Invalid handoff');
+    const ticket = args[0];
+    const thread = command === 'join' ? current : agent.key(args[1]);
     const node = db.prepare('SELECT * FROM nodes WHERE ticket=?').get(ticket);
-    check(node && (command === 'join' || current === node.parent), 'Unknown handoff for this chat');
+    check(
+      node && agent.owns(node.parent) && (command === 'join' || current === node.parent),
+      'Unknown handoff for this chat',
+    );
     check(!node.thread || node.thread === thread, 'Already linked to another chat');
     const parent = get(node.parent);
     if (!node.thread) {
@@ -88,6 +92,7 @@ function run(db) {
   }
 
   if (command === 'prepare') {
+    check(!args.length, 'Unexpected arguments');
     const data = input();
     const question = field(data.question, 4000);
     check(question, 'A question is required');
@@ -109,10 +114,7 @@ function run(db) {
       question,
       context,
     );
-    return {
-      ticket,
-      prompt: `$dfs join ${ticket}\nUse the repository's .agents/skills/dfs/SKILL.md to join this new learning chat and answer its question.`,
-    };
+    return { ...agent.branch(ticket), parent: target(here) };
   }
   if (command === 'cancel') {
     check(
@@ -124,7 +126,7 @@ function run(db) {
     );
     return { cancelled: true };
   }
-  check(here, 'No DFS tree in this chat yet. Start with $dfs followed by a question.');
+  check(here, 'No DFS tree in this chat yet. Start with a DFS question.');
   if (command === 'goto') {
     const dest =
       args.length === 1 &&
@@ -141,7 +143,7 @@ function run(db) {
       .prepare('SELECT * FROM nodes WHERE root=? AND thread IS NOT NULL')
       .all(here.root);
     const order = (a, b) => a.path.localeCompare(b.path, 'en', { numeric: true });
-    return render(nodes.sort(order));
+    return render(nodes.sort(order), agent);
   }
   if (command === 'synthesize') {
     const knowledge = children
@@ -182,16 +184,17 @@ function run(db) {
 }
 
 try {
-  check(
-    uuid.test(current),
-    'A valid CODEX_THREAD_ID from the current local Codex chat is required',
-  );
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { host: { type: 'string' }, session: { type: 'string' }, cli: { type: 'boolean' } },
+  });
+  const agent = hostSession(values, process.env);
   process.umask(0o077);
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(home, 'dfs.sqlite'));
   try {
     db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE');
-    const result = run(db);
+    const result = run(db, agent, positionals);
     db.exec('COMMIT');
     console.log(typeof result === 'string' ? result : JSON.stringify(result));
   } finally {

@@ -2,20 +2,27 @@
 
 **Follow a question as far as you need, then pick up where you left off.**
 
-DFS Learn is a local browser app for exploring a topic or a codebase with Codex, Claude, or Agency CP. It keeps your questions and answers in a tree.
+DFS Learn keeps related questions and answers in a tree. Use it inside your coding agent or open the local browser app.
 
-## Branch inside Codex Desktop
+## Branch inside your coding agent
 
-The [DFS skill](.agents/skills/dfs/SKILL.md) gives each follow-up its own local Codex chat. Open this trusted checkout as a local project with Node.js 24.15+ available. Start a fresh chat and select `dfs` from the slash menu or type `$dfs`. The separate `dfs-learn` skill still launches the browser.
+Open this trusted checkout as a local project with Node.js 24.15+ available. In a fresh chat, invoke the [DFS skill](.agents/skills/dfs/SKILL.md) with `$dfs` in Codex or `/dfs` in Claude Code and GitHub Copilot. The separate `dfs-learn` skill still launches the browser.
 
-1. In any discussion, try `$dfs How does recursion remember where to return?`. This requests a new sidebar chat and opens it. If automatic navigation is unavailable, follow the chat link.
-2. In the new chat, ask normally to keep discussing, or use `$dfs What is a stack frame?` to branch again.
-3. Try `$dfs blackbox` to accept an assumption for now, `$dfs resolve` when you understand, or `$dfs back` to leave the status alone. Each returns one level.
-4. Use `$dfs tree` for linked questions, `$dfs goto 1.1` to revisit one, `$dfs reopen` to clear its status, and `$dfs goto 0` for the original chat. `$dfs synthesize` explains the current topic using notes from resolved and blackboxed children.
+| Client                                     | Open a branch                                                                                   | Return or jump                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Codex Desktop                              | Creates a sidebar chat when the app tools are available                                         | Switches directly or gives a chat link                                   |
+| Claude Code Desktop                        | Follow the new-chat link, choose the same local checkout and submit                             | Use the original tab or the supplied `claude --desktop --resume` command |
+| GitHub Copilot app                         | Follow the new-session link, choose **Current checkout** and submit                             | Find the original chat in Chats by topic or its DFS marker               |
+| Codex, Claude Code and GitHub Copilot CLIs | Run the supplied `codex`, `claude` or `copilot -i` command in a fresh terminal in this checkout | Switch tabs or run the supplied resume command for a saved session       |
 
-This prototype needs Codex Desktop's local project and chat creation tools. Codex retains the conversations. The skill stores chat IDs, questions, selected context, statuses and short notes separately in `~/.dfs-learn/threads/dfs.sqlite`. Deleting a chat can leave a broken link. The skill never starts the web server. Invoking it and answering questions can use Codex quota.
+1. Try `/dfs How does recursion remember where to return?` (in Codex, `$dfs How does recursion remember where to return?`). If a link doesn't open, paste the provided join prompt into a new local chat with the same client. The branch appears in the tree when linked.
+2. Ask normally to stay in that chat. Use `/dfs What is a stack frame?` to branch again.
+3. Try `/dfs blackbox` to accept an assumption for now, `/dfs resolve` when you understand, or `/dfs back` to leave the status alone. Each points back one level.
+4. Use `/dfs tree` to see the questions, `/dfs goto 1.1` to revisit one, `/dfs reopen` to clear its status, and `/dfs goto 0` for the original chat. `/dfs synthesize` explains the current topic using notes from resolved and blackboxed children.
 
-Run `node --test tests/integration/dfs-skill.test.ts` to exercise the helper with temporary databases and simulated chat IDs. The steps above check native chat creation and navigation in the app.
+Each provider keeps its own trees. The skill needs a local session UUID, shell access and the same writable home directory in each chat. It stores IDs, questions, selected context, statuses and notes in `~/.dfs-learn/threads/dfs.sqlite`. The host retains the transcripts and may charge for model use. Deleting a chat can leave a broken reference. Keep join prompts private. The skill never starts the web server.
+
+Run `node --test tests/integration/dfs-skill.test.ts` to exercise the helper with temporary databases and simulated chat IDs. To check a real client, follow the steps above, reopen the original session and confirm the saved tree. See the host guides for [Codex sessions](https://learn.chatgpt.com/docs/developer-commands?surface=cli), [Claude Code Desktop](https://code.claude.com/docs/en/desktop), [Copilot app links](https://docs.github.com/en/copilot/how-tos/github-copilot-app/open-with-deep-links) and [Copilot CLI sessions](https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/chronicle).
 
 ## Why a tree?
 
