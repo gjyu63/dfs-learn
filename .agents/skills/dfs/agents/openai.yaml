@@ -1,0 +1,4 @@
+interface:
+  display_name: 'DFS'
+  short_description: 'Explore questions in linked Codex chats'
+  default_prompt: 'Use $dfs to explore a follow-up question in a new linked chat.'

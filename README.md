@@ -4,6 +4,19 @@
 
 DFS Learn is a local browser app for exploring a topic or a codebase with Codex, Claude, or Agency CP. It keeps your questions and answers in a tree.
 
+## Branch inside Codex Desktop
+
+The [DFS skill](.agents/skills/dfs/SKILL.md) gives each follow-up its own local Codex chat. Open this trusted checkout as a local project with Node.js 24.15+ available. Start a fresh chat and select `dfs` from the slash menu or type `$dfs`. The separate `dfs-learn` skill still launches the browser.
+
+1. In any discussion, try `$dfs How does recursion remember where to return?`. This requests a new sidebar chat and opens it. If automatic navigation is unavailable, follow the chat link.
+2. In the new chat, ask normally to keep discussing, or use `$dfs What is a stack frame?` to branch again.
+3. Try `$dfs blackbox` to accept an assumption for now, `$dfs resolve` when you understand, or `$dfs back` to leave the status alone. Each returns one level.
+4. Use `$dfs tree` for linked questions, `$dfs goto 1.1` to revisit one, `$dfs reopen` to clear its status, and `$dfs goto 0` for the original chat. `$dfs synthesize` explains the current topic using notes from resolved and blackboxed children.
+
+This prototype needs Codex Desktop's local project and chat creation tools. Codex retains the conversations. The skill stores chat IDs, questions, selected context, statuses and short notes separately in `~/.dfs-learn/threads/dfs.sqlite`. Deleting a chat can leave a broken link. The skill never starts the web server. Invoking it and answering questions can use Codex quota.
+
+Run `node --test tests/integration/dfs-skill.test.ts` to exercise the helper with temporary databases and simulated chat IDs. The steps above check native chat creation and navigation in the app.
+
 ## Why a tree?
 
 Say you ask how depth-first search works. The explanation makes sense until you get to this line.
